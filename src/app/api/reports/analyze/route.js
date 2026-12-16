@@ -9,9 +9,23 @@ import {
 } from "@/lib/clinicalStore";
 import { analyzeClinicalDocument } from "@/lib/aiAnalyzer";
 
-const MAX_FILE_BYTES = 8 * 1024 * 1024; // 8 MB
+const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
 const ALLOWED_MIME_PREFIXES = ["image/"];
 const ALLOWED_EXACT_MIMES = ["application/pdf"];
+
+function detectMimeType(file) {
+  const rawType = (file.type || "").trim().toLowerCase();
+  if (rawType && rawType !== "application/octet-stream") {
+    return rawType;
+  }
+
+  const name = (file.name || "").toLowerCase();
+  if (name.endsWith(".pdf")) return "application/pdf";
+  if (name.endsWith(".png")) return "image/png";
+  if (name.endsWith(".jpg") || name.endsWith(".jpeg")) return "image/jpeg";
+  if (name.endsWith(".webp")) return "image/webp";
+  return "";
+}
 
 export async function POST(request) {
   const { user, errorResponse } = await requireRole(["nurse", "admin"]);
@@ -37,19 +51,21 @@ export async function POST(request) {
 
     if (file.size > MAX_FILE_BYTES) {
       return NextResponse.json(
-        { error: "File exceeds the 8 MB limit. Please upload a smaller image or PDF." },
+        { error: "File exceeds the 10 MB limit. Please upload a smaller image or PDF." },
         { status: 400 }
       );
     }
 
-    const mimeType = file.type || "image/png";
+    const mimeType = detectMimeType(file);
     const isAllowed =
       ALLOWED_MIME_PREFIXES.some((prefix) => mimeType.startsWith(prefix)) ||
       ALLOWED_EXACT_MIMES.includes(mimeType);
 
     if (!isAllowed) {
       return NextResponse.json(
-        { error: `Unsupported file type (${mimeType}). Upload PNG, JPG, WebP, or PDF.` },
+        {
+          error: `Unsupported file type (${mimeType || "unknown"}). Upload PNG, JPG, WebP, or PDF.`,
+        },
         { status: 400 }
       );
     }
@@ -96,6 +112,7 @@ export async function POST(request) {
       { status: 201 }
     );
   } catch (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    const status = error.statusCode || 500;
+    return NextResponse.json({ error: error.message }, { status });
   }
 }

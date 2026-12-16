@@ -429,7 +429,7 @@ export default function NurseWorkstation({ user }) {
           {analysisResult && (
             <div className="placeholder-box" style={{ marginTop: "20px", color: "var(--text)" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <strong>Summary Sent to Doctor</strong>
+                <strong>Summary Sent to Doctor ({analysisResult.aiMode})</strong>
                 <span
                   className={`badge ${
                     analysisResult.summary.urgencyLevel === "urgent"
@@ -446,6 +446,25 @@ export default function NurseWorkstation({ user }) {
               <p style={{ marginTop: "8px", color: "var(--text)" }}>
                 {analysisResult.summary.triageSummary}
               </p>
+
+              {analysisResult.report?.extractedMarkers?.length > 0 && (
+                <div style={{ marginTop: "10px", fontSize: "0.86rem" }}>
+                  <strong>Extracted Markers from Document:</strong>
+                  <ul style={{ paddingLeft: "18px", marginTop: "4px" }}>
+                    {analysisResult.report.extractedMarkers.map((m, idx) => (
+                      <li key={`${m.name}-${idx}`}>
+                        <strong>{m.name}:</strong> {m.value} {m.unit} ({m.status.toUpperCase()})
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {analysisResult.report?.rawAiNotes && (
+                <div style={{ marginTop: "8px", fontSize: "0.8rem", color: "var(--muted)" }}>
+                  {analysisResult.report.rawAiNotes}
+                </div>
+              )}
 
               {analysisResult.summary.markerTrends?.length > 0 && (
                 <div style={{ marginTop: "10px", fontSize: "0.86rem" }}>

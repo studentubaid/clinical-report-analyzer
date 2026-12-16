@@ -1,16 +1,31 @@
 import { GoogleGenAI } from "@google/genai";
 import { computeMarkerTrends } from "@/lib/trendEngine";
 
-export function getActiveAiMode() {
-  const mode = (process.env.AI_MODE || "demo").toLowerCase();
-  const hasKey =
-    Boolean(process.env.GEMINI_API_KEY) &&
-    process.env.GEMINI_API_KEY !== "your_gemini_api_key_here";
+function hasValidGeminiKey() {
+  const key = (process.env.GEMINI_API_KEY || "").trim();
+  return Boolean(key && key !== "your_gemini_api_key_here");
+}
 
-  if (mode === "gemini" && hasKey) {
+export function getActiveAiMode() {
+  const mode = (process.env.AI_MODE || "auto").trim().toLowerCase();
+  if (mode === "demo") {
+    return "demo";
+  }
+  if (mode === "gemini") {
     return "gemini";
   }
-  return "demo";
+  return hasValidGeminiKey() ? "gemini" : "demo";
+}
+
+function parseJsonResponse(rawText) {
+  const cleaned = String(rawText || "")
+    .trim()
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+
+  return JSON.parse(cleaned);
 }
 
 function runDemoExtraction({ reportType, fileName, patient }) {
@@ -84,8 +99,6 @@ function runDemoExtraction({ reportType, fileName, patient }) {
     };
   }
 
-  // Default: lab_report — intentionally shows worsening Hemoglobin + rising HbA1c + elevated WBC
-  // so longitudinal comparison against the baseline report clearly demonstrates trend highlighting!
   return {
     extractedMarkers: [
       {
@@ -147,7 +160,15 @@ function runDemoExtraction({ reportType, fileName, patient }) {
 }
 
 async function runGeminiExtraction({ buffer, mimeType, reportType, patient, previousReports }) {
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+  if (!hasValidGeminiKey()) {
+    const err = new Error(
+      "AI_MODE is set to gemini, but GEMINI_API_KEY is missing or still a placeholder."
+    );
+    err.statusCode = 500;
+    throw err;
+  }
+
+  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY.trim() });
 
   const historyDigest = previousReports.slice(0, 5).map((r) => ({
     reportDate: r.reportDate,
@@ -157,6 +178,7 @@ async function runGeminiExtraction({ buffer, mimeType, reportType, patient, prev
   }));
 
   const prompt = `You are a clinical decision support assistant helping a physician quickly review a patient's newly uploaded ${reportType}.
+Extract ONLY the actual values, lab tests, findings, and medications visible in the attached document. Do NOT invent values that are not present in the document.
 Never present a definitive diagnosis; frame conditions as possible considerations for a licensed physician.
 
 Patient context:
@@ -167,7 +189,7 @@ Patient context:
 Previous report history (JSON):
 ${JSON.stringify(historyDigest)}
 
-Analyze the attached medical document image/PDF and return ONLY valid JSON matching this exact structure:
+Analyze the attached medical document (${mimeType}) and return ONLY valid JSON matching this exact structure:
 {
   "extractedMarkers": [
     { "name": "string", "value": "number or string", "unit": "string", "referenceRange": "string", "status": "normal|low|high|critical" }
@@ -176,37 +198,63 @@ Analyze the attached medical document image/PDF and return ONLY valid JSON match
     { "name": "string", "dosage": "string", "frequency": "string", "duration": "string" }
   ],
   "urgencyLevel": "routine|attention|urgent",
-  "triageSummary": "2-3 concise sentences summarizing key findings and changes vs previous reports for the doctor.",
+  "triageSummary": "2-3 concise sentences summarizing actual findings from this document and any changes vs previous reports.",
   "possibleConditions": [
     { "condition": "string", "confidence": "low|moderate|high", "reasoning": "string" }
   ],
   "recommendedFocusAreas": ["string"],
-  "rawAiNotes": "Brief notes on legibility or additional observations"
+  "rawAiNotes": "Brief notes on document date, lab name, legibility, or additional observations"
 }`;
 
-  const response = await ai.models.generateContent({
-    model: "gemini-2.5-flash",
-    contents: [
-      {
-        role: "user",
-        parts: [
-          { text: prompt },
+  const configuredModel = (process.env.GEMINI_MODEL || "").trim();
+  const candidateModels = configuredModel
+    ? [configuredModel]
+    : ["gemini-3.5-flash", "gemini-3.5-flash-lite"];
+
+  let lastError = null;
+
+  for (const model of candidateModels) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: [
           {
-            inlineData: {
-              mimeType,
-              data: buffer.toString("base64"),
-            },
+            role: "user",
+            parts: [
+              { text: prompt },
+              {
+                inlineData: {
+                  mimeType,
+                  data: buffer.toString("base64"),
+                },
+              },
+            ],
           },
         ],
-      },
-    ],
-    config: {
-      responseMimeType: "application/json",
-    },
-  });
+        config: {
+          responseMimeType: "application/json",
+        },
+      });
 
-  const text = response.text;
-  return JSON.parse(text);
+      const parsed = parseJsonResponse(response.text);
+      parsed.rawAiNotes = parsed.rawAiNotes
+        ? `${parsed.rawAiNotes} (Model: ${model})`
+        : `Analyzed with ${model}`;
+      return parsed;
+    } catch (error) {
+      lastError = error;
+      // Only try next fallback model if the current model ID was not found / unsupported
+      const msg = String(error?.message || "");
+      if (error?.status === 404 || msg.includes("NOT_FOUND") || msg.includes("no longer available")) {
+        continue;
+      }
+      break;
+    }
+  }
+
+  const err = new Error(`Gemini AI analysis failed: ${lastError?.message || "Unknown error"}`);
+  err.statusCode = 502;
+  throw err;
 }
 
 export async function analyzeClinicalDocument({
@@ -219,27 +267,16 @@ export async function analyzeClinicalDocument({
 }) {
   const aiMode = getActiveAiMode();
 
-  let parsed;
-  let usedMode = aiMode;
-
-  if (aiMode === "gemini") {
-    try {
-      parsed = await runGeminiExtraction({
-        buffer,
-        mimeType,
-        reportType,
-        patient,
-        previousReports,
-      });
-    } catch (error) {
-      // Fall back cleanly to Demo Mode with error note if Gemini call fails
-      usedMode = "demo_fallback";
-      parsed = runDemoExtraction({ reportType, fileName, patient });
-      parsed.rawAiNotes = `Gemini API fallback triggered (${error.message}). Showing Demo Mode extraction.`;
-    }
-  } else {
-    parsed = runDemoExtraction({ reportType, fileName, patient });
-  }
+  const parsed =
+    aiMode === "gemini"
+      ? await runGeminiExtraction({
+          buffer,
+          mimeType,
+          reportType,
+          patient,
+          previousReports,
+        })
+      : runDemoExtraction({ reportType, fileName, patient });
 
   const extractedMarkers = Array.isArray(parsed.extractedMarkers) ? parsed.extractedMarkers : [];
   const prescribedMedications = Array.isArray(parsed.prescribedMedications)
@@ -253,11 +290,14 @@ export async function analyzeClinicalDocument({
     .map((m) => `${m.name}: ${m.value}${m.unit ? ` ${m.unit}` : ""} (${m.status.toUpperCase()})`);
 
   const hasCritical = extractedMarkers.some((m) => m.status === "critical");
+  const validUrgency = ["routine", "attention", "urgent"].includes(parsed.urgencyLevel)
+    ? parsed.urgencyLevel
+    : null;
   const urgencyLevel =
-    parsed.urgencyLevel || (hasCritical ? "urgent" : concerningMarkers.length > 0 ? "attention" : "routine");
+    validUrgency || (hasCritical ? "urgent" : concerningMarkers.length > 0 ? "attention" : "routine");
 
   return {
-    aiMode: usedMode,
+    aiMode,
     reportPayload: {
       reportType,
       originalFileName: fileName,

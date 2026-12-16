@@ -82,7 +82,7 @@ export default function Navbar() {
               className="btn"
               style={{ padding: "6px 14px", fontSize: "0.85rem", color: "#fff" }}
             >
-              Sign In
+              Sign In / Sign Up
             </Link>
           )}
         </nav>
