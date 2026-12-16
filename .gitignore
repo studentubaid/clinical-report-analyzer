@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+/.pnp
+.pnp.*
+
+# Next.js build & cache
+/.next/
+/out/
+/build/
+
+# Environment variables (NEVER commit real API keys or DB passwords!)
+.env
+.env*.local
+!.env.example
+
+# Local uploaded patient files & local dev sandbox DB (keep out of Git!)
+/uploads/
+/public/uploads/
+.local-demo-db.json
+
+# Logs & debug files
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+*.swp
