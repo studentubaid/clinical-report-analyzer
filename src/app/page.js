@@ -3,68 +3,72 @@ import Link from "next/link";
 export default function HomePage() {
   return (
     <div>
-      <section className="hero">
-        <span className="badge">Role-Based Clinical Decision Support</span>
-        <h1>Clinical Report Analyzer &amp; Doctor Summary System</h1>
-        <p>
-          Nurses at the reception counter upload medical reports and prescription images. The AI
-          backend extracts biomarkers, compares them against the patient&apos;s past reports, flags
-          concerning trends, and routes summaries straight to the doctor&apos;s workstation.
+      <section className="card" style={{ marginBottom: "24px", padding: "32px" }}>
+        <span className="badge" style={{ marginBottom: "12px" }}>
+          Clinical Decision Support
+        </span>
+        <h1 className="page-title" style={{ fontSize: "1.75rem", marginBottom: "10px" }}>
+          Fast, Clear Report Summaries for Busy Clinics
+        </h1>
+        <p className="card-muted" style={{ maxWidth: "680px", marginBottom: "20px" }}>
+          Nurses upload lab reports and prescriptions at reception. Gemini AI extracts key
+          markers, highlights changes across visits, and routes concise action summaries straight to
+          the doctor.
         </p>
 
-        <div className="status-row">
+        <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
           <Link href="/login" className="btn">
             Staff Sign In
           </Link>
-          <Link href="/nurse" className="btn btn-secondary">
+          <Link href="/nurse" className="btn btn-outline">
             Nurse Counter
           </Link>
-          <Link href="/doctor" className="btn btn-secondary">
-            Doctor Workstation
+          <Link href="/doctor" className="btn btn-outline">
+            Doctor Queue
           </Link>
-          <Link href="/admin" className="btn btn-secondary">
-            Admin Panel
+          <Link href="/admin" className="btn btn-outline">
+            Admin
           </Link>
-          <a href="/api/health" target="_blank" rel="noreferrer" className="code-pill">
-            GET /api/health
-          </a>
         </div>
       </section>
 
-      <section className="grid-2">
+      <section className="grid-3">
         <div className="card">
-          <span className="badge">Reception Role</span>
-          <h2>Nurse Counter Portal</h2>
-          <p>
-            Search or register patients by MRN, upload lab reports or prescription images, and run
-            AI trend analysis to send summaries to the doctor.
+          <span className="badge" style={{ marginBottom: "10px" }}>
+            Nurse
+          </span>
+          <h2 className="card-title">Upload &amp; Analyze</h2>
+          <p className="card-muted" style={{ marginBottom: "16px" }}>
+            Select or register a patient, drop a report image or PDF, and send the AI summary.
           </p>
-          <Link href="/nurse" className="btn">
-            Open /nurse
+          <Link href="/nurse" className="btn btn-outline btn-sm">
+            Open Nurse Counter
           </Link>
         </div>
 
         <div className="card">
-          <span className="badge badge-amber">Physician Role</span>
-          <h2>Doctor Workstation Queue</h2>
-          <p>
-            Search patient summaries by MRN, review abnormal markers and longitudinal changes across
-            visits, inspect suggested focus areas, and record clinical notes.
+          <span className="badge badge-amber" style={{ marginBottom: "10px" }}>
+            Doctor
+          </span>
+          <h2 className="card-title">Review Trends &amp; MRN</h2>
+          <p className="card-muted" style={{ marginBottom: "16px" }}>
+            Search by patient MRN, inspect marker changes across visits, and mark cases reviewed.
           </p>
-          <Link href="/doctor" className="btn">
-            Open /doctor
+          <Link href="/doctor" className="btn btn-outline btn-sm">
+            Open Doctor Queue
           </Link>
         </div>
 
         <div className="card">
-          <span className="badge badge-blue">Administrator Role</span>
-          <h2>Clinic Admin Panel</h2>
-          <p>
-            Create and manage Nurse and Doctor accounts, activate or deactivate staff access, reset
-            passwords, and monitor clinic summary volume.
+          <span className="badge badge-muted" style={{ marginBottom: "10px" }}>
+            Admin
+          </span>
+          <h2 className="card-title">Manage Staff Access</h2>
+          <p className="card-muted" style={{ marginBottom: "16px" }}>
+            Only Admins create Nurse and Doctor accounts, reset passwords, and toggle access.
           </p>
-          <Link href="/admin" className="btn">
-            Open /admin
+          <Link href="/admin" className="btn btn-outline btn-sm">
+            Open Admin Panel
           </Link>
         </div>
       </section>

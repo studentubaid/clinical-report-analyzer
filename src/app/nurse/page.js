@@ -4,7 +4,7 @@ import AccessDenied from "@/components/AccessDenied";
 import NurseWorkstation from "@/components/NurseWorkstation";
 
 export default async function NurseCounterPage() {
-  const user = await getSessionUser();
+  const user = await getSessionUser(["nurse", "admin"]);
 
   if (!user) {
     redirect("/login?next=/nurse");
@@ -14,5 +14,5 @@ export default async function NurseCounterPage() {
     return <AccessDenied user={user} requiredRole="Nurse or Admin" />;
   }
 
-  return <NurseWorkstation user={user} />;
+  return <NurseWorkstation initialUser={user} />;
 }

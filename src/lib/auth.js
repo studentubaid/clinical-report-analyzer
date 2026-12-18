@@ -1,11 +1,16 @@
 import crypto from "node:crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { findStaffUserById } from "@/lib/clinicalStore";
 
 export const SESSION_COOKIE_NAME = "clinical_session";
-const SESSION_TTL_SECONDS = 60 * 60 * 12; // 12 hours
+export const ROLE_COOKIE_NAMES = {
+  nurse: "clinical_session_nurse",
+  doctor: "clinical_session_doctor",
+  admin: "clinical_session_admin",
+};
 
+const SESSION_TTL_SECONDS = 60 * 60 * 12; // 12 hours
 let warnedMissingSecret = false;
 
 function getAuthSecret() {
@@ -20,6 +25,10 @@ function getAuthSecret() {
     );
   }
   return "dev-only-clinical-auth-secret-change-in-prod";
+}
+
+export function getRoleCookieName(role) {
+  return ROLE_COOKIE_NAMES[role] || SESSION_COOKIE_NAME;
 }
 
 export function signSessionToken(user) {
@@ -78,20 +87,81 @@ export function sanitizeUser(user) {
   };
 }
 
+function collectCandidateTokens(cookieStore, preferredRoles = []) {
+  const tokens = [];
+
+  for (const role of preferredRoles) {
+    const roleCookie = cookieStore.get(getRoleCookieName(role))?.value;
+    if (roleCookie) tokens.push(roleCookie);
+  }
+
+  // Also check other role cookies & generic cookie as fallback
+  for (const name of [
+    ROLE_COOKIE_NAMES.admin,
+    ROLE_COOKIE_NAMES.doctor,
+    ROLE_COOKIE_NAMES.nurse,
+    SESSION_COOKIE_NAME,
+  ]) {
+    const val = cookieStore.get(name)?.value;
+    if (val && !tokens.includes(val)) {
+      tokens.push(val);
+    }
+  }
+
+  return tokens;
+}
+
 /**
- * Reads the signed cookie and re-verifies the user's active status in the database.
+ * Resolves the signed-in staff user for the current request/tab.
+ * Prioritizes per-tab Authorization Bearer token, then role-scoped cookies.
  */
-export async function getSessionUser() {
+export async function getSessionUser(preferredRoles = []) {
   try {
+    const headerStore = await headers();
+    const authHeader = headerStore.get("authorization") || "";
+    const bearerToken = authHeader.toLowerCase().startsWith("bearer ")
+      ? authHeader.slice(7).trim()
+      : "";
+
+    if (bearerToken) {
+      const payload = verifySessionToken(bearerToken);
+      if (payload?.userId) {
+        const user = await findStaffUserById(payload.userId);
+        if (user && user.isActive) {
+          return sanitizeUser(user);
+        }
+      }
+      return null;
+    }
+
     const cookieStore = await cookies();
-    const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-    const payload = verifySessionToken(token);
-    if (!payload?.userId) return null;
+    const roles = Array.isArray(preferredRoles) ? preferredRoles : [preferredRoles];
+    const candidates = collectCandidateTokens(cookieStore, roles);
 
-    const user = await findStaffUserById(payload.userId);
-    if (!user || !user.isActive) return null;
+    for (const token of candidates) {
+      const payload = verifySessionToken(token);
+      if (!payload?.userId) continue;
+      if (roles.length > 0 && !roles.includes(payload.role)) continue;
 
-    return sanitizeUser(user);
+      const user = await findStaffUserById(payload.userId);
+      if (user && user.isActive) {
+        return sanitizeUser(user);
+      }
+    }
+
+    // If preferredRoles was passed and none matched, check any active role so AccessDenied can show who is logged in
+    if (roles.length > 0) {
+      for (const token of candidates) {
+        const payload = verifySessionToken(token);
+        if (!payload?.userId) continue;
+        const user = await findStaffUserById(payload.userId);
+        if (user && user.isActive) {
+          return sanitizeUser(user);
+        }
+      }
+    }
+
+    return null;
   } catch {
     return null;
   }
@@ -101,7 +171,7 @@ export async function getSessionUser() {
  * Helper for API Route Handlers to enforce login + role authorization.
  */
 export async function requireRole(allowedRoles = []) {
-  const user = await getSessionUser();
+  const user = await getSessionUser(allowedRoles);
   if (!user) {
     return {
       user: null,

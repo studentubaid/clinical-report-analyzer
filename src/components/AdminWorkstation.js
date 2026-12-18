@@ -1,14 +1,15 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
+import { authFetch } from "@/lib/clientAuth";
 
-export default function AdminWorkstation({ user }) {
+export default function AdminWorkstation({ initialUser }) {
+  const [user, setUser] = useState(initialUser);
   const [users, setUsers] = useState([]);
   const [stats, setStats] = useState(null);
-  const [storageMode, setStorageMode] = useState("demo_file");
   const [loading, setLoading] = useState(true);
 
+  const [showAddModal, setShowAddModal] = useState(false);
   const [username, setUsername] = useState("");
   const [fullName, setFullName] = useState("");
   const [role, setRole] = useState("nurse");
@@ -16,16 +17,23 @@ export default function AdminWorkstation({ user }) {
   const [password, setPassword] = useState("");
   const [creating, setCreating] = useState(false);
   const [feedback, setFeedback] = useState(null);
-  const [resetPasswords, setResetPasswords] = useState({});
+  const [resetTarget, setResetTarget] = useState(null);
+  const [resetPasswordVal, setResetPasswordVal] = useState("");
 
   async function loadAdminData() {
     try {
-      const res = await fetch("/api/admin/users");
+      const [meRes, res] = await Promise.all([
+        authFetch("/api/auth/me?role=admin"),
+        authFetch("/api/admin/users"),
+      ]);
+      if (meRes.ok) {
+        const me = await meRes.json();
+        if (me.user) setUser(me.user);
+      }
       const data = await res.json();
       if (res.ok) {
         setUsers(data.users || []);
         setStats(data.stats || null);
-        setStorageMode(data.storageMode || "demo_file");
       }
     } finally {
       setLoading(false);
@@ -42,7 +50,7 @@ export default function AdminWorkstation({ user }) {
     setFeedback(null);
 
     try {
-      const res = await fetch("/api/admin/users", {
+      const res = await authFetch("/api/admin/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username, fullName, role, department, password }),
@@ -50,17 +58,18 @@ export default function AdminWorkstation({ user }) {
       const data = await res.json();
 
       if (!res.ok) {
-        setFeedback({ type: "error", text: data.error || "Could not create staff user." });
+        setFeedback({ type: "error", text: data.error || "Could not create staff account." });
       } else {
         setFeedback({
           type: "success",
-          text: `Created ${data.user.role} account "${data.user.username}".`,
+          text: `Added ${data.user.fullName} (@${data.user.username})`,
         });
         setUsername("");
         setFullName("");
         setRole("nurse");
         setDepartment("");
         setPassword("");
+        setShowAddModal(false);
         await loadAdminData();
       }
     } catch (err) {
@@ -72,278 +81,318 @@ export default function AdminWorkstation({ user }) {
 
   async function handleToggleActive(staff) {
     setFeedback(null);
-    const res = await fetch(`/api/admin/users/${staff._id}`, {
+    const res = await authFetch(`/api/admin/users/${staff._id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ isActive: !staff.isActive }),
     });
     const data = await res.json();
     if (!res.ok) {
-      setFeedback({ type: "error", text: data.error || "Failed to update account status." });
+      setFeedback({ type: "error", text: data.error || "Update failed." });
     } else {
       await loadAdminData();
     }
   }
 
-  async function handleResetPassword(staffId) {
-    const newPassword = resetPasswords[staffId] || "";
-    if (newPassword.length < 6) {
-      setFeedback({ type: "error", text: "New password must be at least 6 characters." });
-      return;
-    }
+  async function handleResetPassword(e) {
+    e.preventDefault();
+    if (!resetTarget) return;
 
-    const res = await fetch(`/api/admin/users/${staffId}`, {
+    const res = await authFetch(`/api/admin/users/${resetTarget._id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password: newPassword }),
+      body: JSON.stringify({ password: resetPasswordVal }),
     });
     const data = await res.json();
 
     if (!res.ok) {
       setFeedback({ type: "error", text: data.error || "Password reset failed." });
     } else {
-      setResetPasswords((prev) => ({ ...prev, [staffId]: "" }));
-      setFeedback({ type: "success", text: `Updated password for ${data.user.username}.` });
+      setFeedback({
+        type: "success",
+        text: `Updated password for @${data.user.username}.`,
+      });
+      setResetTarget(null);
+      setResetPasswordVal("");
     }
   }
 
   return (
     <div>
-      <section className="hero">
-        <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "12px" }}>
-          <div>
-            <span className="badge badge-blue">Admin Panel · Signed in as {user.fullName}</span>
-            <h1>Clinic Staff &amp; Operations Management</h1>
-            <p>
-              Create and manage login accounts for Nurses and Doctors, control access status, and
-              monitor clinic activity.
-            </p>
-          </div>
-          <div style={{ display: "flex", gap: "8px", alignItems: "flex-start", flexWrap: "wrap" }}>
-            <span className="badge badge-blue">
-              Storage: {storageMode === "mongodb" ? "MongoDB Atlas" : "Local Demo Sandbox"}
-            </span>
-            <Link href="/nurse" className="btn btn-secondary">
-              Open Nurse View
-            </Link>
-            <Link href="/doctor" className="btn btn-secondary">
-              Open Doctor View
-            </Link>
-          </div>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Admin Staff Management</h1>
+          <p className="page-subtitle">
+            Only Admins can add Nurse and Doctor accounts · Signed in as {user?.fullName}
+          </p>
         </div>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            setFeedback(null);
+            setShowAddModal(true);
+          }}
+        >
+          + Add Staff User
+        </button>
+      </div>
 
-        {stats && (
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-              gap: "12px",
-              marginTop: "20px",
-            }}
-          >
-            {[
-              { label: "Active Nurses", value: stats.activeNurses },
-              { label: "Active Doctors", value: stats.activeDoctors },
-              { label: "Total Patients", value: stats.totalPatients },
-              { label: "Reports Uploaded", value: stats.totalReports },
-              { label: "Pending Summaries", value: stats.pendingSummaries },
-              { label: "Reviewed Summaries", value: stats.reviewedSummaries },
-            ].map((item) => (
-              <div key={item.label} className="placeholder-box" style={{ padding: "12px 14px" }}>
-                <div style={{ fontSize: "0.78rem", color: "var(--muted)" }}>{item.label}</div>
-                <div style={{ fontSize: "1.4rem", fontWeight: 700, color: "var(--text)" }}>
-                  {item.value}
-                </div>
+      {stats && (
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+            gap: "12px",
+            marginBottom: "22px",
+          }}
+        >
+          {[
+            { label: "Active Nurses", value: stats.activeNurses },
+            { label: "Active Doctors", value: stats.activeDoctors },
+            { label: "Patients", value: stats.totalPatients },
+            { label: "Reports", value: stats.totalReports },
+            { label: "Pending", value: stats.pendingSummaries },
+            { label: "Reviewed", value: stats.reviewedSummaries },
+          ].map((stat) => (
+            <div key={stat.label} className="card" style={{ padding: "14px 16px" }}>
+              <div className="card-muted" style={{ fontSize: "0.78rem" }}>
+                {stat.label}
               </div>
-            ))}
-          </div>
+              <div style={{ fontSize: "1.35rem", fontWeight: 700, marginTop: "2px" }}>
+                {stat.value}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {feedback && (
+        <div className={`alert ${feedback.type === "error" ? "alert-error" : "alert-success"}`}>
+          {feedback.text}
+        </div>
+      )}
+
+      <section className="card" style={{ overflowX: "auto" }}>
+        {loading ? (
+          <div className="card-muted">Loading staff directory...</div>
+        ) : (
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Role</th>
+                <th>Status</th>
+                <th style={{ textAlign: "right" }}>Password</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((staff) => (
+                <tr key={staff._id}>
+                  <td>
+                    <div style={{ fontWeight: 600 }}>{staff.fullName}</div>
+                    <div className="card-muted" style={{ fontSize: "0.8rem" }}>
+                      @{staff.username}
+                      {staff.department ? ` · ${staff.department}` : ""}
+                    </div>
+                  </td>
+                  <td>
+                    <span
+                      className={`badge ${
+                        staff.role === "doctor"
+                          ? ""
+                          : staff.role === "admin"
+                          ? "badge-amber"
+                          : "badge-muted"
+                      }`}
+                    >
+                      {staff.role.charAt(0).toUpperCase() + staff.role.slice(1)}
+                    </span>
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="switch"
+                      disabled={staff._id === user?._id}
+                      onClick={() => handleToggleActive(staff)}
+                      title={staff._id === user?._id ? "Cannot disable your own admin account" : ""}
+                    >
+                      <span className={`switch-track ${staff.isActive ? "switch-track-on" : ""}`}>
+                        <span className="switch-thumb" />
+                      </span>
+                      <span>{staff.isActive ? "Active" : "Disabled"}</span>
+                    </button>
+                  </td>
+                  <td style={{ textAlign: "right" }}>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => {
+                        setResetTarget(staff);
+                        setResetPasswordVal("");
+                      }}
+                    >
+                      Reset Password
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         )}
       </section>
 
-      <div className="grid-2" style={{ alignItems: "start" }}>
-        <section className="card">
-          <h2>Add Nurse / Doctor Account</h2>
-          <p>New staff can sign in immediately at /login using these credentials.</p>
-
-          <form onSubmit={handleCreateUser}>
-            <div className="form-group">
-              <label htmlFor="staff-fullname">Full Name *</label>
-              <input
-                id="staff-fullname"
-                className="input"
-                type="text"
-                required
-                placeholder="e.g. Dr. Nadia Hussain or Nurse Zara"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-              />
+      {/* Add Staff User Modal */}
+      {showAddModal && (
+        <div
+          className="modal-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowAddModal(false);
+          }}
+        >
+          <div className="modal-card">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
+              <h2 className="card-title" style={{ marginBottom: 0 }}>
+                Add Staff User
+              </h2>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setShowAddModal(false)}
+              >
+                &times;
+              </button>
             </div>
 
-            <div className="grid-2" style={{ gap: "12px" }}>
+            <form onSubmit={handleCreateUser}>
               <div className="form-group">
-                <label htmlFor="staff-username">Username *</label>
+                <label htmlFor="add-fullname">Full Name *</label>
                 <input
-                  id="staff-username"
+                  id="add-fullname"
                   className="input"
                   type="text"
                   required
-                  placeholder="e.g. nurse2 or doctor2"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="e.g. Dr. Omar Raza or Nurse Hina"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
                 />
               </div>
 
-              <div className="form-group">
-                <label htmlFor="staff-role">Role *</label>
-                <select
-                  id="staff-role"
-                  className="input"
-                  value={role}
-                  onChange={(e) => setRole(e.target.value)}
-                >
-                  <option value="nurse">Nurse (Counter)</option>
-                  <option value="doctor">Doctor (Physician)</option>
-                  <option value="admin">Admin</option>
-                </select>
-              </div>
-            </div>
+              <div className="grid-2" style={{ gap: "10px" }}>
+                <div className="form-group">
+                  <label htmlFor="add-username">Username *</label>
+                  <input
+                    id="add-username"
+                    className="input"
+                    type="text"
+                    required
+                    placeholder="e.g. doctor2"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                  />
+                </div>
 
-            <div className="grid-2" style={{ gap: "12px" }}>
+                <div className="form-group">
+                  <label htmlFor="add-role">Role *</label>
+                  <select
+                    id="add-role"
+                    className="input"
+                    value={role}
+                    onChange={(e) => setRole(e.target.value)}
+                  >
+                    <option value="nurse">Nurse</option>
+                    <option value="doctor">Doctor</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                </div>
+              </div>
+
               <div className="form-group">
-                <label htmlFor="staff-dept">Department</label>
+                <label htmlFor="add-dept">Department</label>
                 <input
-                  id="staff-dept"
+                  id="add-dept"
                   className="input"
                   type="text"
-                  placeholder="e.g. Reception / Cardiology"
+                  placeholder="e.g. Reception / Internal Medicine"
                   value={department}
                   onChange={(e) => setDepartment(e.target.value)}
                 />
               </div>
 
               <div className="form-group">
-                <label htmlFor="staff-password">Initial Password * (min 6)</label>
+                <label htmlFor="add-password">Initial Password * (min 6 chars)</label>
                 <input
-                  id="staff-password"
+                  id="add-password"
                   className="input"
                   type="password"
                   required
                   minLength={6}
-                  placeholder="At least 6 chars"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
               </div>
-            </div>
 
-            {feedback && (
-              <div
-                style={{
-                  marginBottom: "12px",
-                  padding: "10px 12px",
-                  borderRadius: "8px",
-                  fontSize: "0.9rem",
-                  background:
-                    feedback.type === "error" ? "var(--danger-soft)" : "var(--primary-soft)",
-                  color: feedback.type === "error" ? "var(--danger)" : "var(--primary)",
-                }}
-              >
-                {feedback.text}
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => setShowAddModal(false)}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-sm" disabled={creating}>
+                  {creating ? "Creating..." : "Create User"}
+                </button>
               </div>
-            )}
+            </form>
+          </div>
+        </div>
+      )}
 
-            <button type="submit" className="btn" disabled={creating}>
-              {creating ? "Creating..." : "Create Staff Account"}
-            </button>
-          </form>
-        </section>
-
-        <section className="card" style={{ overflowX: "auto" }}>
-          <h2>Staff Directory ({users.length})</h2>
-          {loading ? (
-            <p>Loading staff accounts...</p>
-          ) : (
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Staff Member</th>
-                  <th>Role</th>
-                  <th>Status</th>
-                  <th>Reset Password</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {users.map((staff) => (
-                  <tr key={staff._id}>
-                    <td>
-                      <strong>{staff.fullName}</strong>
-                      <div style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
-                        @{staff.username}
-                        {staff.department ? ` · ${staff.department}` : ""}
-                      </div>
-                    </td>
-                    <td>
-                      <span
-                        className={`pill ${
-                          staff.role === "admin"
-                            ? "pill-new"
-                            : staff.role === "doctor"
-                            ? "pill-high"
-                            : "pill-normal"
-                        }`}
-                      >
-                        {staff.role.toUpperCase()}
-                      </span>
-                    </td>
-                    <td>
-                      <span className={`pill ${staff.isActive ? "pill-normal" : "pill-critical"}`}>
-                        {staff.isActive ? "ACTIVE" : "DISABLED"}
-                      </span>
-                    </td>
-                    <td>
-                      <div style={{ display: "flex", gap: "6px" }}>
-                        <input
-                          className="input"
-                          type="password"
-                          placeholder="New pass"
-                          style={{ padding: "5px 8px", fontSize: "0.8rem", width: "100px" }}
-                          value={resetPasswords[staff._id] || ""}
-                          onChange={(e) =>
-                            setResetPasswords((prev) => ({
-                              ...prev,
-                              [staff._id]: e.target.value,
-                            }))
-                          }
-                        />
-                        <button
-                          type="button"
-                          className="btn btn-secondary"
-                          style={{ padding: "5px 8px", fontSize: "0.78rem" }}
-                          onClick={() => handleResetPassword(staff._id)}
-                        >
-                          Save
-                        </button>
-                      </div>
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        style={{ padding: "5px 10px", fontSize: "0.8rem" }}
-                        disabled={staff._id === user._id}
-                        onClick={() => handleToggleActive(staff)}
-                      >
-                        {staff.isActive ? "Disable" : "Enable"}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </section>
-      </div>
+      {/* Reset Password Modal */}
+      {resetTarget && (
+        <div
+          className="modal-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setResetTarget(null);
+          }}
+        >
+          <div className="modal-card">
+            <h2 className="card-title" style={{ marginBottom: "6px" }}>
+              Reset Password
+            </h2>
+            <p className="card-muted" style={{ marginBottom: "14px" }}>
+              Set a new password for <strong>{resetTarget.fullName}</strong> (@{resetTarget.username}).
+            </p>
+            <form onSubmit={handleResetPassword}>
+              <div className="form-group">
+                <label htmlFor="reset-pw">New Password (min 6 chars)</label>
+                <input
+                  id="reset-pw"
+                  className="input"
+                  type="password"
+                  required
+                  minLength={6}
+                  value={resetPasswordVal}
+                  onChange={(e) => setResetPasswordVal(e.target.value)}
+                />
+              </div>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => setResetTarget(null)}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-sm">
+                  Save Password
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

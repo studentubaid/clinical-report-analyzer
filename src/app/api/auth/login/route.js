@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { findStaffUserByUsername } from "@/lib/clinicalStore";
 import { verifyPassword } from "@/lib/password";
-import { SESSION_COOKIE_NAME, sanitizeUser, signSessionToken } from "@/lib/auth";
+import {
+  getRoleCookieName,
+  sanitizeUser,
+  SESSION_COOKIE_NAME,
+  signSessionToken,
+} from "@/lib/auth";
 
 export async function POST(request) {
   try {
@@ -35,15 +40,26 @@ export async function POST(request) {
       request.headers.get("x-forwarded-proto") === "https" ||
       request.nextUrl.protocol === "https:";
 
-    const response = NextResponse.json({ user: safeUser });
-    response.cookies.set({
-      name: SESSION_COOKIE_NAME,
-      value: token,
+    const cookieOptions = {
       httpOnly: true,
       sameSite: "lax",
       secure: isHttps,
       path: "/",
       maxAge: 60 * 60 * 12,
+    };
+
+    const response = NextResponse.json({ user: safeUser, token });
+    // Store both a role-scoped cookie (allows Nurse, Doctor, and Admin tabs simultaneously)
+    // and the generic cookie, while the client stores `token` in sessionStorage per tab.
+    response.cookies.set({
+      name: getRoleCookieName(user.role),
+      value: token,
+      ...cookieOptions,
+    });
+    response.cookies.set({
+      name: SESSION_COOKIE_NAME,
+      value: token,
+      ...cookieOptions,
     });
 
     return response;

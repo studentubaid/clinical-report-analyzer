@@ -8,8 +8,8 @@ A full-stack JavaScript web application where a **nurse at the reception counter
 
 ## Key Features
 
-- **Role-Based Authentication (`/login`)**: Signed `HttpOnly` cookie sessions (`scrypt` salted password hashing) for **Nurses**, **Doctors**, and **Clinic Admins**, enforced by Next.js 16 `proxy.js`, Server Components, and API Route Handlers.
-- **Admin Panel (`/admin`)**: Create Nurse/Doctor/Admin accounts, enable/disable staff access, reset passwords, and view clinic metrics.
+- **Role-Based Authentication (`/login`)**: Signed `HttpOnly` role-scoped cookies + per-tab session tokens (`scrypt` salted password hashing) for **Nurses**, **Doctors**, and **Clinic Admins**, with self-service **Change Password** in the top-right `⋮` menu.
+- **Admin Panel (`/admin`)**: Only Admins can create Nurse/Doctor/Admin accounts, enable/disable staff access, reset passwords, and view clinic metrics.
 - **Nurse Counter (`/nurse`)**: Search/register patients by MRN, upload lab reports or prescription images/PDFs, and trigger AI analysis.
 - **Cross-Report Trend Engine**: Compares biomarkers from new uploads against historical patient reports (`↑ UP`, `↓ DOWN`, `STABLE`, `NEW`) to spotlight changes over time.
 - **Doctor Workstation (`/doctor`)**: Auto-syncing summary queue with **Patient MRN search**, status filters (`Pending Review`, `Reviewed`, `All Cases`), highlighted concerning markers, possible conditions, suggested clinical focus areas, and doctor consultation notes.

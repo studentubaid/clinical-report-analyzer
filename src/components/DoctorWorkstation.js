@@ -1,11 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
+import { authFetch } from "@/lib/clientAuth";
 
-export default function DoctorWorkstation({ user }) {
+export default function DoctorWorkstation({ initialUser }) {
+  const [user, setUser] = useState(initialUser);
   const [summaries, setSummaries] = useState([]);
-  const [storageMode, setStorageMode] = useState("demo_file");
   const [filter, setFilter] = useState("pending_review");
   const [mrnInput, setMrnInput] = useState("");
   const [activeMrn, setActiveMrn] = useState("");
@@ -21,16 +21,24 @@ export default function DoctorWorkstation({ user }) {
         params.set("mrn", mrnFilter.trim());
       }
 
-      const res = await fetch(`/api/summaries?${params.toString()}`);
+      const res = await authFetch(`/api/summaries?${params.toString()}`);
       const data = await res.json();
       if (res.ok) {
         setSummaries(data.summaries || []);
-        setStorageMode(data.storageMode || "demo_file");
       }
     } finally {
       setLoading(false);
     }
   }
+
+  useEffect(() => {
+    authFetch("/api/auth/me?role=doctor")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.user) setUser(data.user);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     fetchSummaries(filter, activeMrn);
@@ -54,7 +62,7 @@ export default function DoctorWorkstation({ user }) {
   async function handleReviewUpdate(id, nextStatus) {
     setUpdatingId(id);
     try {
-      const res = await fetch(`/api/summaries/${id}`, {
+      const res = await authFetch(`/api/summaries/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -78,109 +86,83 @@ export default function DoctorWorkstation({ user }) {
 
   return (
     <div>
-      <section className="hero">
-        <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "12px" }}>
-          <div>
-            <span className="badge">
-              Doctor Workstation · Signed in as {user.fullName} (Auto-Syncs 10s)
-            </span>
-            <h1>Incoming Patient Summaries</h1>
-            <p>
-              Search by patient MRN or filter review status to inspect abnormal biomarkers, changes
-              across visits, possible conditions, and clinical focus areas.
-            </p>
-          </div>
-          <div style={{ display: "flex", gap: "8px", alignItems: "flex-start" }}>
-            <span className="badge badge-blue">
-              Storage: {storageMode === "mongodb" ? "MongoDB Atlas" : "Local Demo Sandbox"}
-            </span>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => fetchSummaries(filter, activeMrn)}
-            >
-              Refresh Now
-            </button>
-          </div>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Doctor Queue</h1>
+          <p className="page-subtitle">
+            {user?.fullName} · Live syncs every 10s
+          </p>
         </div>
 
-        <div
-          style={{
-            marginTop: "18px",
-            display: "flex",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: "12px",
-            alignItems: "center",
-          }}
+        <button
+          type="button"
+          className="btn btn-outline btn-sm"
+          onClick={() => fetchSummaries(filter, activeMrn)}
         >
-          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
-            {[
-              { key: "pending_review", label: "Pending Review" },
-              { key: "reviewed", label: "Reviewed" },
-              { key: "all", label: "All Cases" },
-            ].map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setFilter(tab.key)}
-                className={`btn ${filter === tab.key ? "" : "btn-secondary"}`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+          Refresh
+        </button>
+      </div>
 
-          <form
-            onSubmit={handleMrnSearch}
-            style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}
-          >
-            <input
-              className="input"
-              type="text"
-              placeholder="Search by Patient MRN (e.g. MRN-1001)"
-              value={mrnInput}
-              onChange={(e) => setMrnInput(e.target.value)}
-              style={{ minWidth: "250px" }}
-            />
-            <button type="submit" className="btn">
-              Find by MRN
+      {/* Minimalist Filter + MRN Search Row */}
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: "12px",
+          marginBottom: "22px",
+        }}
+      >
+        <div className="segment-group">
+          {[
+            { key: "pending_review", label: "Pending" },
+            { key: "reviewed", label: "Reviewed" },
+            { key: "all", label: "All" },
+          ].map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setFilter(tab.key)}
+              className={`segment-btn ${filter === tab.key ? "segment-btn-active" : ""}`}
+            >
+              {tab.label}
             </button>
-            {activeMrn && (
-              <button type="button" className="btn btn-secondary" onClick={handleClearMrn}>
-                Clear ({activeMrn})
-              </button>
-            )}
-          </form>
+          ))}
         </div>
-      </section>
 
-      {loading && <div className="card">Loading clinical summaries...</div>}
+        <form onSubmit={handleMrnSearch} style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+          <input
+            className="input"
+            type="text"
+            placeholder="Search MRN..."
+            style={{ width: "220px" }}
+            value={mrnInput}
+            onChange={(e) => setMrnInput(e.target.value)}
+          />
+          <button type="submit" className="btn btn-outline btn-sm">
+            Search
+          </button>
+          {activeMrn && (
+            <button type="button" className="btn btn-outline btn-sm" onClick={handleClearMrn}>
+              Clear
+            </button>
+          )}
+        </form>
+      </div>
+
+      {loading && <div className="card card-muted">Loading patient summaries...</div>}
 
       {!loading && summaries.length === 0 && (
         <div className="card">
-          <h2>
-            {activeMrn
-              ? `No summaries found for MRN "${activeMrn}"`
-              : "No summaries in this view yet"}
+          <h2 className="card-title">
+            {activeMrn ? `No summaries found for MRN "${activeMrn}"` : "No cases in this queue"}
           </h2>
-          <p>
+          <p className="card-muted">
             {activeMrn
-              ? "Try switching the status tab to 'All Cases' or clearing the MRN filter."
-              : "Reports uploaded by the nurse at the reception counter will appear here automatically."}
+              ? "Try clearing the MRN filter or switching to All."
+              : "Analyzed reports uploaded by nurses will appear here automatically."}
           </p>
-          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
-            {activeMrn && (
-              <button type="button" className="btn" onClick={handleClearMrn}>
-                Clear MRN Filter
-              </button>
-            )}
-            {user.role === "admin" && (
-              <Link href="/nurse" className="btn btn-secondary">
-                Go to Nurse Counter
-              </Link>
-            )}
-          </div>
         </div>
       )}
 
@@ -188,94 +170,70 @@ export default function DoctorWorkstation({ user }) {
         {summaries.map((item) => {
           const patient = item.patientId;
           const latestReport = item.sourceReportIds?.[0];
-          const markers = latestReport?.extractedMarkers || [];
           const meds = latestReport?.prescribedMedications || [];
 
           return (
             <article key={item._id} className="card">
-              <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "10px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "10px", marginBottom: "10px" }}>
                 <div>
-                  <h2>
+                  <h2 className="card-title" style={{ marginBottom: "2px", fontSize: "1.15rem" }}>
                     {patient?.mrn || "MRN"} · {patient?.fullName || "Unknown Patient"}
                   </h2>
-                  <div style={{ fontSize: "0.85rem", color: "var(--muted)" }}>
+                  <div className="card-muted" style={{ fontSize: "0.82rem" }}>
                     {patient?.age ? `${patient.age}y · ` : ""}
-                    {patient?.gender ? `${patient.gender} · ` : ""}
                     {latestReport?.uploadedBy ? `Uploaded by ${latestReport.uploadedBy} · ` : ""}
                     {new Date(item.createdAt).toLocaleString()}
                   </div>
                 </div>
+
                 <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                  <span className={urgencyBadgeClass(item.urgencyLevel)} style={{ marginBottom: 0 }}>
-                    {item.urgencyLevel.toUpperCase()}
+                  <span className={urgencyBadgeClass(item.urgencyLevel)}>
+                    {item.urgencyLevel.charAt(0).toUpperCase() + item.urgencyLevel.slice(1)}
                   </span>
-                  <span className="badge badge-blue" style={{ marginBottom: 0 }}>
-                    {item.doctorStatus === "reviewed" ? "REVIEWED" : "PENDING REVIEW"}
-                  </span>
+                  {item.doctorStatus === "reviewed" && (
+                    <span className="badge badge-muted">Reviewed</span>
+                  )}
                 </div>
               </div>
 
-              <p style={{ marginTop: "14px", color: "var(--text)", fontWeight: 500 }}>
-                {item.triageSummary}
-              </p>
+              <p style={{ fontSize: "0.96rem", marginBottom: "16px" }}>{item.triageSummary}</p>
 
               {item.concerningMarkers?.length > 0 && (
-                <div
-                  style={{
-                    marginTop: "12px",
-                    padding: "12px",
-                    borderRadius: "10px",
-                    background: "var(--danger-soft)",
-                    color: "#7f1d1d",
-                    fontSize: "0.9rem",
-                  }}
-                >
-                  <strong>Concerning Markers Highlighted:</strong>
-                  <ul style={{ marginTop: "4px", paddingLeft: "18px" }}>
-                    {item.concerningMarkers.map((m) => (
-                      <li key={m}>{m}</li>
-                    ))}
-                  </ul>
+                <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginBottom: "16px" }}>
+                  {item.concerningMarkers.map((m) => (
+                    <span key={m} className="badge badge-danger">
+                      {m}
+                    </span>
+                  ))}
                 </div>
               )}
 
               {item.markerTrends?.length > 0 && (
-                <div style={{ marginTop: "16px", overflowX: "auto" }}>
-                  <strong style={{ fontSize: "0.92rem" }}>
-                    Changes Over Different Reports (Longitudinal Trends)
-                  </strong>
+                <div style={{ marginBottom: "18px", overflowX: "auto" }}>
+                  <div style={{ fontSize: "0.84rem", fontWeight: 600, marginBottom: "6px" }}>
+                    Biomarker Trend
+                  </div>
                   <table className="table">
-                    <thead>
-                      <tr>
-                        <th>Marker</th>
-                        <th>Prior Visit</th>
-                        <th>Current</th>
-                        <th>Trend</th>
-                        <th>Clinical Note</th>
-                      </tr>
-                    </thead>
                     <tbody>
                       {item.markerTrends.map((t) => (
                         <tr key={t.markerName}>
-                          <td>
-                            <strong>{t.markerName}</strong>
-                          </td>
-                          <td>
+                          <td style={{ fontWeight: 500 }}>{t.markerName}</td>
+                          <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                             {t.previousValue !== null && t.previousValue !== undefined
-                              ? `${t.previousValue} ${t.unit}`.trim()
-                              : "—"}
+                              ? `${t.previousValue} → ${t.currentValue} ${t.unit}`.trim()
+                              : `${t.currentValue} ${t.unit}`.trim()}
                           </td>
-                          <td>{`${t.currentValue} ${t.unit}`.trim()}</td>
-                          <td>
-                            <span className={`pill pill-${t.direction}`}>
+                          <td style={{ width: "44px", textAlign: "right" }}>
+                            <span className={`trend-chip trend-${t.direction}`}>
                               {t.direction === "up"
-                                ? "↑ UP"
+                                ? "↑"
                                 : t.direction === "down"
-                                ? "↓ DOWN"
-                                : t.direction.toUpperCase()}
+                                ? "↓"
+                                : t.direction === "new"
+                                ? "NEW"
+                                : "—"}
                             </span>
                           </td>
-                          <td>{t.clinicalSignificance}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -283,93 +241,93 @@ export default function DoctorWorkstation({ user }) {
                 </div>
               )}
 
-              {markers.length > 0 && item.markerTrends?.length === 0 && (
-                <div style={{ marginTop: "14px" }}>
-                  <strong>Extracted Markers:</strong>{" "}
-                  {markers.map((m) => (
-                    <span
-                      key={m.name}
-                      className={`pill pill-${m.status}`}
-                      style={{ marginRight: "6px", marginTop: "4px" }}
-                    >
-                      {m.name}: {m.value} {m.unit}
-                    </span>
-                  ))}
-                </div>
-              )}
-
               {meds.length > 0 && (
-                <div style={{ marginTop: "14px" }}>
-                  <strong style={{ fontSize: "0.92rem" }}>Prescribed Medications Detected:</strong>
-                  <ul style={{ paddingLeft: "18px", marginTop: "4px", fontSize: "0.9rem" }}>
+                <div style={{ marginBottom: "16px" }}>
+                  <div style={{ fontSize: "0.84rem", fontWeight: 600, marginBottom: "4px" }}>
+                    Medications
+                  </div>
+                  <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
                     {meds.map((med, i) => (
-                      <li key={`${med.name}-${i}`}>
-                        <strong>{med.name}</strong> — {med.dosage} · {med.frequency} ({med.duration})
-                      </li>
+                      <span key={`${med.name}-${i}`} className="badge badge-muted">
+                        {med.name} {med.dosage} {med.frequency}
+                      </span>
                     ))}
-                  </ul>
+                  </div>
                 </div>
               )}
 
-              <div className="grid-2" style={{ marginTop: "16px" }}>
-                <div className="placeholder-box" style={{ color: "var(--text)" }}>
-                  <strong>Possible Conditions (Decision Support):</strong>
-                  <ul style={{ marginTop: "6px", paddingLeft: "18px" }}>
-                    {(item.possibleConditions || []).map((c, idx) => (
-                      <li key={`${c.condition}-${idx}`} style={{ marginBottom: "6px" }}>
-                        <strong>{c.condition}</strong> ({c.confidence}) — {c.reasoning}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+              <div className="grid-2" style={{ gap: "16px", marginBottom: "16px" }}>
+                {item.possibleConditions?.length > 0 && (
+                  <div>
+                    <div style={{ fontSize: "0.84rem", fontWeight: 600, marginBottom: "6px" }}>
+                      Possible Considerations
+                    </div>
+                    <ul style={{ paddingLeft: "18px", fontSize: "0.88rem", color: "var(--muted)" }}>
+                      {item.possibleConditions.map((c, idx) => (
+                        <li key={`${c.condition}-${idx}`} style={{ marginBottom: "4px" }}>
+                          <strong style={{ color: "var(--text)" }}>{c.condition}</strong> —{" "}
+                          {c.reasoning}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
 
-                <div className="placeholder-box" style={{ color: "var(--text)" }}>
-                  <strong>Where to Focus Next:</strong>
-                  <ul style={{ marginTop: "6px", paddingLeft: "18px" }}>
-                    {(item.recommendedFocusAreas || []).map((area, idx) => (
-                      <li key={idx} style={{ marginBottom: "6px" }}>
-                        {area}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                {item.recommendedFocusAreas?.length > 0 && (
+                  <div>
+                    <div style={{ fontSize: "0.84rem", fontWeight: 600, marginBottom: "6px" }}>
+                      Focus Areas
+                    </div>
+                    <ul style={{ paddingLeft: "18px", fontSize: "0.88rem", color: "var(--muted)" }}>
+                      {item.recommendedFocusAreas.map((area, idx) => (
+                        <li key={idx} style={{ marginBottom: "4px" }}>
+                          {area}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
 
-              <div style={{ marginTop: "16px", borderTop: "1px solid var(--border)", paddingTop: "14px" }}>
-                <div className="form-group" style={{ marginBottom: "10px" }}>
-                  <label htmlFor={`notes-${item._id}`}>Doctor Consultation Notes</label>
-                  <textarea
-                    id={`notes-${item._id}`}
-                    className="input"
-                    rows={2}
-                    placeholder="Add clinical impression or treatment plan..."
-                    value={notesById[item._id] ?? item.doctorNotes ?? ""}
-                    onChange={(e) =>
-                      setNotesById((prev) => ({ ...prev, [item._id]: e.target.value }))
-                    }
-                  />
-                </div>
-                <div style={{ display: "flex", gap: "10px" }}>
-                  {item.doctorStatus !== "reviewed" ? (
-                    <button
-                      type="button"
-                      className="btn"
-                      disabled={updatingId === item._id}
-                      onClick={() => handleReviewUpdate(item._id, "reviewed")}
-                    >
-                      {updatingId === item._id ? "Saving..." : "Save Notes & Mark Reviewed"}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      disabled={updatingId === item._id}
-                      onClick={() => handleReviewUpdate(item._id, "pending_review")}
-                    >
-                      Reopen as Pending
-                    </button>
-                  )}
-                </div>
+              <div
+                style={{
+                  display: "flex",
+                  gap: "12px",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  paddingTop: "14px",
+                  borderTop: "1px solid var(--border)",
+                }}
+              >
+                <input
+                  className="input"
+                  style={{ flex: 1, minWidth: "220px" }}
+                  type="text"
+                  placeholder="Add consultation note..."
+                  value={notesById[item._id] ?? item.doctorNotes ?? ""}
+                  onChange={(e) =>
+                    setNotesById((prev) => ({ ...prev, [item._id]: e.target.value }))
+                  }
+                />
+                {item.doctorStatus !== "reviewed" ? (
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={updatingId === item._id}
+                    onClick={() => handleReviewUpdate(item._id, "reviewed")}
+                  >
+                    {updatingId === item._id ? "Saving..." : "Mark Reviewed"}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    disabled={updatingId === item._id}
+                    onClick={() => handleReviewUpdate(item._id, "pending_review")}
+                  >
+                    Reopen
+                  </button>
+                )}
               </div>
             </article>
           );

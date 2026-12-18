@@ -4,23 +4,21 @@ import Navbar from "@/components/Navbar";
 export const metadata = {
   title: "ClinicalPulse AI | Report Analyzer & Doctor Summary",
   description:
-    "Clinical decision support system for uploading patient reports and delivering longitudinal AI summaries to physicians.",
+    "Minimalist clinical decision support system for uploading patient reports and delivering longitudinal AI summaries to physicians.",
 };
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body>
+      <body style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
         <Navbar />
-
-        <div className="disclaimer-bar">
-          <div className="container">
-            Clinical Decision Support Prototype — AI highlights &amp; suggested focus areas assist
-            licensed clinicians and do not replace medical judgment.
-          </div>
-        </div>
-
-        <main className="container main-content">{children}</main>
+        <main className="container main-content" style={{ flex: 1, width: "100%" }}>
+          {children}
+        </main>
+        <footer className="footer-disclaimer">
+          Clinical Decision Support Prototype — AI highlights &amp; suggested focus areas assist
+          licensed clinicians and do not replace medical judgment.
+        </footer>
       </body>
     </html>
   );

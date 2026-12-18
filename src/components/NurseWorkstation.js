@@ -1,20 +1,24 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { authFetch } from "@/lib/clientAuth";
 
-export default function NurseWorkstation({ user }) {
-  const [health, setHealth] = useState({
-    loading: true,
-    storageMode: "demo_file",
-    aiMode: "demo",
-    dbConnected: false,
-    hint: "",
-  });
+const REPORT_TYPES = [
+  { value: "lab_report", label: "Lab Report" },
+  { value: "prescription", label: "Prescription" },
+  { value: "imaging_summary", label: "Imaging" },
+];
+
+export default function NurseWorkstation({ initialUser }) {
+  const fileInputRef = useRef(null);
+  const [user, setUser] = useState(initialUser);
+  const [aiMode, setAiMode] = useState("gemini");
   const [patients, setPatients] = useState([]);
   const [search, setSearch] = useState("");
   const [selectedPatient, setSelectedPatient] = useState(null);
 
+  // Collapsible "+ New Patient" form
+  const [showNewPatient, setShowNewPatient] = useState(false);
   const [fullName, setFullName] = useState("");
   const [mrn, setMrn] = useState("");
   const [age, setAge] = useState("");
@@ -23,45 +27,44 @@ export default function NurseWorkstation({ user }) {
   const [savingPatient, setSavingPatient] = useState(false);
   const [patientFeedback, setPatientFeedback] = useState(null);
 
+  // Analyze Document state
   const [reportType, setReportType] = useState("lab_report");
   const [file, setFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState("");
+  const [dragActive, setDragActive] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisFeedback, setAnalysisFeedback] = useState(null);
   const [analysisResult, setAnalysisResult] = useState(null);
 
-  async function loadHealthAndPatients(query = "") {
-    try {
-      const [healthRes, patientsRes] = await Promise.all([
-        fetch("/api/health"),
-        fetch(`/api/patients?q=${encodeURIComponent(query)}`),
-      ]);
-      const healthData = await healthRes.json();
-      const patientsData = await patientsRes.json();
+  async function loadInitial(query = "") {
+    const [meRes, healthRes, patientsRes] = await Promise.all([
+      authFetch("/api/auth/me?role=nurse"),
+      fetch("/api/health"),
+      authFetch(`/api/patients?q=${encodeURIComponent(query)}`),
+    ]);
 
-      setHealth({
-        loading: false,
-        storageMode: healthData.storageMode || "demo_file",
-        aiMode: healthData.aiMode || "demo",
-        dbConnected: Boolean(healthData?.database?.connected),
-        dbName: healthData?.database?.dbName || "",
-        hint: healthData?.database?.hint || healthData?.database?.error || "",
-      });
+    if (meRes.ok) {
+      const meData = await meRes.json();
+      if (meData.user) setUser(meData.user);
+    }
 
-      if (patientsRes.ok) {
-        const list = patientsData.patients || [];
-        setPatients(list);
-        if (!selectedPatient && list.length > 0) {
-          setSelectedPatient(list[0]);
-        }
+    if (healthRes.ok) {
+      const h = await healthRes.json();
+      setAiMode(h.aiMode || "demo");
+    }
+
+    if (patientsRes.ok) {
+      const pData = await patientsRes.json();
+      const list = pData.patients || [];
+      setPatients(list);
+      if (!selectedPatient && list.length > 0) {
+        setSelectedPatient(list[0]);
       }
-    } catch (err) {
-      setHealth((prev) => ({ ...prev, loading: false, hint: err.message }));
     }
   }
 
   useEffect(() => {
-    loadHealthAndPatients();
+    loadInitial();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -71,9 +74,13 @@ export default function NurseWorkstation({ user }) {
     };
   }, [previewUrl]);
 
-  async function handleSearch(e) {
-    e.preventDefault();
-    await loadHealthAndPatients(search);
+  async function handleSearchChange(value) {
+    setSearch(value);
+    const res = await authFetch(`/api/patients?q=${encodeURIComponent(value)}`);
+    if (res.ok) {
+      const data = await res.json();
+      setPatients(data.patients || []);
+    }
   }
 
   async function handleCreatePatient(e) {
@@ -82,7 +89,7 @@ export default function NurseWorkstation({ user }) {
     setPatientFeedback(null);
 
     try {
-      const res = await fetch("/api/patients", {
+      const res = await authFetch("/api/patients", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ fullName, mrn, age, gender, phone }),
@@ -90,11 +97,11 @@ export default function NurseWorkstation({ user }) {
       const data = await res.json();
 
       if (!res.ok) {
-        setPatientFeedback({ type: "error", text: data.error || "Failed to register patient." });
+        setPatientFeedback({ type: "error", text: data.error || "Could not register patient." });
       } else {
         setPatientFeedback({
           type: "success",
-          text: `Registered ${data.patient.fullName} (${data.patient.mrn}).`,
+          text: `Added ${data.patient.mrn} · ${data.patient.fullName}`,
         });
         setFullName("");
         setMrn("");
@@ -102,7 +109,8 @@ export default function NurseWorkstation({ user }) {
         setGender("unspecified");
         setPhone("");
         setSelectedPatient(data.patient);
-        await loadHealthAndPatients(search);
+        setShowNewPatient(false);
+        await handleSearchChange(search);
       }
     } catch (err) {
       setPatientFeedback({ type: "error", text: err.message });
@@ -111,12 +119,12 @@ export default function NurseWorkstation({ user }) {
     }
   }
 
-  function handleFileChange(e) {
-    const picked = e.target.files?.[0] || null;
+  function pickFile(picked) {
+    if (!picked) return;
     if (previewUrl) URL.revokeObjectURL(previewUrl);
-
     setFile(picked);
-    if (picked && picked.type.startsWith("image/")) {
+    setAnalysisFeedback(null);
+    if (picked.type.startsWith("image/")) {
       setPreviewUrl(URL.createObjectURL(picked));
     } else {
       setPreviewUrl("");
@@ -126,14 +134,11 @@ export default function NurseWorkstation({ user }) {
   async function handleAnalyze(e) {
     e.preventDefault();
     if (!selectedPatient) {
-      setAnalysisFeedback({ type: "error", text: "Please select or register a patient first." });
+      setAnalysisFeedback({ type: "error", text: "Select or create a patient first." });
       return;
     }
     if (!file) {
-      setAnalysisFeedback({
-        type: "error",
-        text: "Please select a lab report or prescription image/PDF to analyze.",
-      });
+      setAnalysisFeedback({ type: "error", text: "Choose a report image or PDF first." });
       return;
     }
 
@@ -147,7 +152,7 @@ export default function NurseWorkstation({ user }) {
       formData.append("reportType", reportType);
       formData.append("file", file);
 
-      const res = await fetch("/api/reports/analyze", {
+      const res = await authFetch("/api/reports/analyze", {
         method: "POST",
         body: formData,
       });
@@ -159,7 +164,7 @@ export default function NurseWorkstation({ user }) {
         setAnalysisResult(data);
         setAnalysisFeedback({
           type: "success",
-          text: `Report analyzed (${data.aiMode}) and sent to the Doctor Workstation!`,
+          text: `Sent to Doctor Queue (${data.aiMode === "gemini" ? "Gemini AI" : "Demo AI"}).`,
         });
       }
     } catch (err) {
@@ -171,225 +176,248 @@ export default function NurseWorkstation({ user }) {
 
   return (
     <div>
-      <section className="hero" style={{ padding: "20px 24px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "12px" }}>
-          <div>
-            <span className="badge">Nurse Counter · Signed in as {user.fullName}</span>
-            <h1>Upload Patient Reports &amp; Prescriptions</h1>
-          </div>
-          <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
-            <span className="badge badge-blue" style={{ marginBottom: 0 }}>
-              Storage:{" "}
-              {health.loading
-                ? "Checking..."
-                : health.storageMode === "mongodb"
-                ? `MongoDB Atlas (${health.dbName})`
-                : "Local Demo Sandbox"}
-            </span>
-            <span className="badge badge-amber" style={{ marginBottom: 0 }}>
-              AI: {health.aiMode === "gemini" ? "Google Gemini Vision" : "Demo AI Mode"}
-            </span>
-          </div>
-        </div>
-        {!health.loading && health.storageMode !== "mongodb" && (
-          <p style={{ marginTop: "8px", fontSize: "0.88rem" }}>
-            {health.hint} Pre-seeded patient <strong>MRN-1001</strong> already has a 45-day-old
-            baseline report so you can immediately test cross-report trend detection!
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Nurse Counter</h1>
+          <p className="page-subtitle">
+            Signed in as {user?.fullName} ·{" "}
+            {aiMode === "gemini" ? "Gemini Vision AI Active" : "Demo AI Mode"}
           </p>
-        )}
-      </section>
+        </div>
+      </div>
 
-      <div className="grid-2">
+      <div className="grid-2" style={{ alignItems: "start" }}>
+        {/* Left Card: Patient */}
         <section className="card">
-          <h2>1. Select or Register Patient</h2>
+          <h2 className="card-title" style={{ marginBottom: "14px" }}>
+            Patient
+          </h2>
 
-          <form onSubmit={handleSearch} style={{ display: "flex", gap: "8px", marginBottom: "14px" }}>
+          <div className="form-group">
             <input
               className="input"
-              style={{ flex: 1 }}
               type="text"
-              placeholder="Search by Name or MRN..."
+              placeholder="Search patient by MRN or name..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => handleSearchChange(e.target.value)}
             />
-            <button type="submit" className="btn btn-secondary">
-              Search
-            </button>
-          </form>
+          </div>
 
-          {patients.length > 0 && (
-            <div style={{ marginBottom: "18px" }}>
-              <div style={{ fontSize: "0.85rem", color: "var(--muted)", marginBottom: "6px" }}>
-                Click a patient to select:
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: "8px",
+              maxHeight: "230px",
+              overflowY: "auto",
+              marginBottom: "14px",
+            }}
+          >
+            {patients.length === 0 ? (
+              <div className="card-muted" style={{ padding: "12px 0" }}>
+                No matching patients yet. Add one below.
               </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: "6px", maxHeight: "170px", overflowY: "auto" }}>
-                {patients.map((p) => (
+            ) : (
+              patients.map((p) => {
+                const isSelected = selectedPatient?._id === p._id;
+                return (
                   <button
                     key={p._id}
                     type="button"
+                    className={`patient-item ${isSelected ? "patient-item-active" : ""}`}
                     onClick={() => setSelectedPatient(p)}
-                    className="input"
-                    style={{
-                      textAlign: "left",
-                      cursor: "pointer",
-                      borderColor: selectedPatient?._id === p._id ? "var(--primary)" : "var(--border)",
-                      background: selectedPatient?._id === p._id ? "var(--primary-soft)" : "#fff",
-                    }}
                   >
-                    <strong>{p.mrn}</strong> — {p.fullName}
-                    {p.age ? ` (${p.age}y, ${p.gender})` : ""}
+                    <span>
+                      <strong style={{ fontWeight: 600 }}>{p.mrn}</strong> · {p.fullName}
+                      {p.age ? (
+                        <span style={{ color: "var(--muted)", marginLeft: "6px", fontSize: "0.82rem" }}>
+                          {p.age}y
+                        </span>
+                      ) : null}
+                    </span>
+                    {isSelected && (
+                      <span style={{ color: "var(--primary-text)", fontWeight: 700 }}>&#10003;</span>
+                    )}
                   </button>
-                ))}
-              </div>
+                );
+              })
+            )}
+          </div>
+
+          {patientFeedback && (
+            <div
+              className={`alert ${
+                patientFeedback.type === "error" ? "alert-error" : "alert-success"
+              }`}
+            >
+              {patientFeedback.text}
             </div>
           )}
 
-          <hr style={{ border: "none", borderTop: "1px solid var(--border)", margin: "16px 0" }} />
+          <button
+            type="button"
+            className="btn btn-outline"
+            style={{ width: "100%" }}
+            onClick={() => setShowNewPatient((prev) => !prev)}
+          >
+            {showNewPatient ? "Close Form" : "+ New Patient"}
+          </button>
 
-          <h3 style={{ fontSize: "1rem", marginBottom: "12px" }}>Register New Patient</h3>
-          <form onSubmit={handleCreatePatient}>
-            <div className="form-group">
-              <label htmlFor="full-name">Full Name *</label>
-              <input
-                id="full-name"
-                className="input"
-                type="text"
-                required
-                placeholder="e.g. Bilal Ahmed"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-              />
-            </div>
-
-            <div className="grid-2" style={{ gap: "12px" }}>
+          {showNewPatient && (
+            <form
+              onSubmit={handleCreatePatient}
+              style={{
+                marginTop: "16px",
+                paddingTop: "16px",
+                borderTop: "1px solid var(--border)",
+              }}
+            >
               <div className="form-group">
-                <label htmlFor="mrn">MRN (optional)</label>
+                <label htmlFor="new-fullname">Full Name *</label>
                 <input
-                  id="mrn"
+                  id="new-fullname"
                   className="input"
                   type="text"
-                  placeholder="Auto if blank"
-                  value={mrn}
-                  onChange={(e) => setMrn(e.target.value)}
+                  required
+                  placeholder="e.g. Ayesha Khan"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
                 />
               </div>
 
-              <div className="form-group">
-                <label htmlFor="age">Age</label>
-                <input
-                  id="age"
-                  className="input"
-                  type="number"
-                  min="0"
-                  max="130"
-                  placeholder="e.g. 42"
-                  value={age}
-                  onChange={(e) => setAge(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="grid-2" style={{ gap: "12px" }}>
-              <div className="form-group">
-                <label htmlFor="gender">Gender</label>
-                <select
-                  id="gender"
-                  className="input"
-                  value={gender}
-                  onChange={(e) => setGender(e.target.value)}
-                >
-                  <option value="unspecified">Unspecified</option>
-                  <option value="female">Female</option>
-                  <option value="male">Male</option>
-                  <option value="other">Other</option>
-                </select>
+              <div className="grid-2" style={{ gap: "10px" }}>
+                <div className="form-group">
+                  <label htmlFor="new-mrn">MRN (optional)</label>
+                  <input
+                    id="new-mrn"
+                    className="input"
+                    type="text"
+                    placeholder="Auto-generated"
+                    value={mrn}
+                    onChange={(e) => setMrn(e.target.value)}
+                  />
+                </div>
+                <div className="form-group">
+                  <label htmlFor="new-age">Age</label>
+                  <input
+                    id="new-age"
+                    className="input"
+                    type="number"
+                    min="0"
+                    max="130"
+                    placeholder="e.g. 42"
+                    value={age}
+                    onChange={(e) => setAge(e.target.value)}
+                  />
+                </div>
               </div>
 
-              <div className="form-group">
-                <label htmlFor="phone">Phone</label>
-                <input
-                  id="phone"
-                  className="input"
-                  type="text"
-                  placeholder="Optional"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                />
+              <div className="grid-2" style={{ gap: "10px" }}>
+                <div className="form-group">
+                  <label htmlFor="new-gender">Gender</label>
+                  <select
+                    id="new-gender"
+                    className="input"
+                    value={gender}
+                    onChange={(e) => setGender(e.target.value)}
+                  >
+                    <option value="unspecified">Unspecified</option>
+                    <option value="female">Female</option>
+                    <option value="male">Male</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label htmlFor="new-phone">Phone</label>
+                  <input
+                    id="new-phone"
+                    className="input"
+                    type="text"
+                    placeholder="Optional"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                  />
+                </div>
               </div>
-            </div>
 
-            {patientFeedback && (
-              <div
-                style={{
-                  marginBottom: "12px",
-                  padding: "10px 12px",
-                  borderRadius: "8px",
-                  fontSize: "0.9rem",
-                  background:
-                    patientFeedback.type === "error" ? "var(--danger-soft)" : "var(--primary-soft)",
-                  color: patientFeedback.type === "error" ? "var(--danger)" : "var(--primary)",
-                }}
-              >
-                {patientFeedback.text}
-              </div>
-            )}
-
-            <button type="submit" className="btn" disabled={savingPatient}>
-              {savingPatient ? "Saving..." : "Register Patient"}
-            </button>
-          </form>
+              <button type="submit" className="btn btn-sm" disabled={savingPatient}>
+                {savingPatient ? "Saving..." : "Save Patient"}
+              </button>
+            </form>
+          )}
         </section>
 
+        {/* Right Card: Analyze Document */}
         <section className="card">
-          <h2>2. Upload &amp; Analyze Report</h2>
-          <p>
-            {selectedPatient ? (
-              <>
-                Selected:{" "}
-                <strong>
-                  {selectedPatient.mrn} — {selectedPatient.fullName}
-                </strong>
-              </>
-            ) : (
-              "Select or register a patient on the left first."
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
+            <h2 className="card-title" style={{ marginBottom: 0 }}>
+              Analyze Document
+            </h2>
+            {selectedPatient && (
+              <span className="badge">{selectedPatient.mrn}</span>
             )}
-          </p>
+          </div>
 
           <form onSubmit={handleAnalyze}>
-            <div className="form-group">
-              <label htmlFor="report-type">Document Type</label>
-              <select
-                id="report-type"
-                className="input"
-                value={reportType}
-                onChange={(e) => setReportType(e.target.value)}
-              >
-                <option value="lab_report">Lab Report (CBC, HbA1c, Lipid, LFT, KFT)</option>
-                <option value="prescription">Prescription Image</option>
-                <option value="imaging_summary">Imaging / Radiology Summary</option>
-              </select>
+            <div className="segment-group" style={{ marginBottom: "16px", width: "100%" }}>
+              {REPORT_TYPES.map((type) => (
+                <button
+                  key={type.value}
+                  type="button"
+                  style={{ flex: 1 }}
+                  className={`segment-btn ${
+                    reportType === type.value ? "segment-btn-active" : ""
+                  }`}
+                  onClick={() => setReportType(type.value)}
+                >
+                  {type.label}
+                </button>
+              ))}
             </div>
 
-            <div className="form-group">
-              <label htmlFor="report-file">Report or Prescription Image / PDF</label>
+            <div
+              className={`dropzone ${dragActive ? "dropzone-active" : ""}`}
+              style={{ marginBottom: "16px" }}
+              onClick={() => fileInputRef.current?.click()}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragActive(true);
+              }}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragActive(false);
+                if (e.dataTransfer.files?.[0]) {
+                  pickFile(e.dataTransfer.files[0]);
+                }
+              }}
+            >
               <input
-                id="report-file"
-                className="input"
+                ref={fileInputRef}
                 type="file"
                 accept="image/*,.pdf"
-                onChange={handleFileChange}
+                style={{ display: "none" }}
+                onChange={(e) => pickFile(e.target.files?.[0])}
               />
+              <div style={{ fontWeight: 600, fontSize: "0.95rem", marginBottom: "4px" }}>
+                {file ? file.name : "Drop report image or PDF here"}
+              </div>
+              <div className="card-muted" style={{ fontSize: "0.82rem" }}>
+                {file
+                  ? `${(file.size / 1024).toFixed(0)} KB · Click to replace`
+                  : "or click to browse PNG, JPG, WebP, or PDF (max 10 MB)"}
+              </div>
             </div>
 
             {previewUrl && (
-              <div style={{ marginBottom: "16px" }}>
+              <div style={{ marginBottom: "16px", textAlign: "center" }}>
                 <img
                   src={previewUrl}
-                  alt="Uploaded document preview"
+                  alt="Selected document preview"
                   style={{
-                    maxHeight: "180px",
+                    maxHeight: "150px",
                     maxWidth: "100%",
-                    borderRadius: "8px",
+                    borderRadius: "10px",
                     border: "1px solid var(--border)",
                   }}
                 />
@@ -398,38 +426,34 @@ export default function NurseWorkstation({ user }) {
 
             {analysisFeedback && (
               <div
-                style={{
-                  marginBottom: "14px",
-                  padding: "10px 12px",
-                  borderRadius: "8px",
-                  fontSize: "0.9rem",
-                  background:
-                    analysisFeedback.type === "error"
-                      ? "var(--danger-soft)"
-                      : "var(--primary-soft)",
-                  color: analysisFeedback.type === "error" ? "var(--danger)" : "var(--primary)",
-                }}
+                className={`alert ${
+                  analysisFeedback.type === "error" ? "alert-error" : "alert-success"
+                }`}
               >
                 {analysisFeedback.text}
               </div>
             )}
 
-            <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
-              <button type="submit" className="btn" disabled={analyzing || !selectedPatient}>
-                {analyzing ? "Analyzing with AI..." : "Analyze & Send to Doctor"}
-              </button>
-              {analysisResult && user.role === "admin" && (
-                <Link href="/doctor" className="btn btn-secondary">
-                  Open Doctor Workstation →
-                </Link>
-              )}
-            </div>
+            <button
+              type="submit"
+              className="btn"
+              style={{ width: "100%" }}
+              disabled={analyzing || !selectedPatient}
+            >
+              {analyzing ? "Analyzing Document..." : "Analyze & Send to Doctor"}
+            </button>
           </form>
 
           {analysisResult && (
-            <div className="placeholder-box" style={{ marginTop: "20px", color: "var(--text)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <strong>Summary Sent to Doctor ({analysisResult.aiMode})</strong>
+            <div
+              style={{
+                marginTop: "20px",
+                paddingTop: "16px",
+                borderTop: "1px solid var(--border)",
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                <strong style={{ fontSize: "0.92rem" }}>Summary Sent</strong>
                 <span
                   className={`badge ${
                     analysisResult.summary.urgencyLevel === "urgent"
@@ -438,48 +462,31 @@ export default function NurseWorkstation({ user }) {
                       ? "badge-amber"
                       : ""
                   }`}
-                  style={{ marginBottom: 0 }}
                 >
                   {analysisResult.summary.urgencyLevel.toUpperCase()}
                 </span>
               </div>
-              <p style={{ marginTop: "8px", color: "var(--text)" }}>
+
+              <p style={{ fontSize: "0.9rem", marginBottom: "10px" }}>
                 {analysisResult.summary.triageSummary}
               </p>
 
               {analysisResult.report?.extractedMarkers?.length > 0 && (
-                <div style={{ marginTop: "10px", fontSize: "0.86rem" }}>
-                  <strong>Extracted Markers from Document:</strong>
-                  <ul style={{ paddingLeft: "18px", marginTop: "4px" }}>
-                    {analysisResult.report.extractedMarkers.map((m, idx) => (
-                      <li key={`${m.name}-${idx}`}>
-                        <strong>{m.name}:</strong> {m.value} {m.unit} ({m.status.toUpperCase()})
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {analysisResult.report?.rawAiNotes && (
-                <div style={{ marginTop: "8px", fontSize: "0.8rem", color: "var(--muted)" }}>
-                  {analysisResult.report.rawAiNotes}
-                </div>
-              )}
-
-              {analysisResult.summary.markerTrends?.length > 0 && (
-                <div style={{ marginTop: "10px", fontSize: "0.86rem" }}>
-                  <strong>Detected Changes Across Reports:</strong>
-                  <ul style={{ paddingLeft: "18px", marginTop: "4px" }}>
-                    {analysisResult.summary.markerTrends.map((t) => (
-                      <li key={t.markerName}>
-                        <strong>{t.markerName}:</strong>{" "}
-                        {t.previousValue !== null && t.previousValue !== undefined
-                          ? `${t.previousValue} → ${t.currentValue}`
-                          : t.currentValue}{" "}
-                        {t.unit} ({t.clinicalSignificance})
-                      </li>
-                    ))}
-                  </ul>
+                <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                  {analysisResult.report.extractedMarkers.map((m, idx) => (
+                    <span
+                      key={`${m.name}-${idx}`}
+                      className={`badge ${
+                        m.status === "critical"
+                          ? "badge-danger"
+                          : m.status === "high" || m.status === "low"
+                          ? "badge-amber"
+                          : "badge-muted"
+                      }`}
+                    >
+                      {m.name}: {m.value} {m.unit}
+                    </span>
+                  ))}
                 </div>
               )}
             </div>

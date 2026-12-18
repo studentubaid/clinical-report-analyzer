@@ -4,7 +4,7 @@ import AccessDenied from "@/components/AccessDenied";
 import AdminWorkstation from "@/components/AdminWorkstation";
 
 export default async function AdminPage() {
-  const user = await getSessionUser();
+  const user = await getSessionUser(["admin"]);
 
   if (!user) {
     redirect("/login?next=/admin");
@@ -14,5 +14,5 @@ export default async function AdminPage() {
     return <AccessDenied user={user} requiredRole="Admin" />;
   }
 
-  return <AdminWorkstation user={user} />;
+  return <AdminWorkstation initialUser={user} />;
 }

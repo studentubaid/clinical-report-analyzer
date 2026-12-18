@@ -4,7 +4,7 @@ import AccessDenied from "@/components/AccessDenied";
 import DoctorWorkstation from "@/components/DoctorWorkstation";
 
 export default async function DoctorWorkstationPage() {
-  const user = await getSessionUser();
+  const user = await getSessionUser(["doctor", "admin"]);
 
   if (!user) {
     redirect("/login?next=/doctor");
@@ -14,5 +14,5 @@ export default async function DoctorWorkstationPage() {
     return <AccessDenied user={user} requiredRole="Doctor or Admin" />;
   }
 
-  return <DoctorWorkstation user={user} />;
+  return <DoctorWorkstation initialUser={user} />;
 }
