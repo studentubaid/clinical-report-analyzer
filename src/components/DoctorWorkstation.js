@@ -10,6 +10,7 @@ export default function DoctorWorkstation({ initialUser }) {
   const [mrnInput, setMrnInput] = useState("");
   const [activeMrn, setActiveMrn] = useState("");
   const [loading, setLoading] = useState(true);
+  const [expandedIds, setExpandedIds] = useState({});
   const [notesById, setNotesById] = useState({});
   const [updatingId, setUpdatingId] = useState("");
 
@@ -43,15 +44,26 @@ export default function DoctorWorkstation({ initialUser }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filter, activeMrn]);
 
+  function toggleExpand(id) {
+    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  }
+
+  function handleTabChange(nextFilter) {
+    setFilter(nextFilter);
+    setExpandedIds({});
+  }
+
   function handleMrnSearch(e) {
     e.preventDefault();
     setLoading(true);
+    setExpandedIds({});
     setActiveMrn(mrnInput.trim());
   }
 
   function handleClearMrn() {
     setMrnInput("");
     setActiveMrn("");
+    setExpandedIds({});
     setLoading(true);
   }
 
@@ -86,7 +98,7 @@ export default function DoctorWorkstation({ initialUser }) {
         <div>
           <h1 className="page-title">Doctor Queue</h1>
           <p className="page-subtitle">
-            {user?.fullName} · Live syncs every 10s
+            {user?.fullName} · Click any patient row to expand full clinical details
           </p>
         </div>
 
@@ -107,7 +119,7 @@ export default function DoctorWorkstation({ initialUser }) {
           alignItems: "center",
           flexWrap: "wrap",
           gap: "12px",
-          marginBottom: "22px",
+          marginBottom: "20px",
         }}
       >
         <div className="segment-group">
@@ -119,7 +131,7 @@ export default function DoctorWorkstation({ initialUser }) {
             <button
               key={tab.key}
               type="button"
-              onClick={() => setFilter(tab.key)}
+              onClick={() => handleTabChange(tab.key)}
               className={`segment-btn ${filter === tab.key ? "segment-btn-active" : ""}`}
             >
               {tab.label}
@@ -162,173 +174,211 @@ export default function DoctorWorkstation({ initialUser }) {
         </div>
       )}
 
-      <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-        {summaries.map((item) => {
-          const patient = item.patientId;
-          const latestReport = item.sourceReportIds?.[0];
-          const meds = latestReport?.prescribedMedications || [];
+      {!loading && summaries.length > 0 && (
+        <div className="queue-list">
+          {summaries.map((item) => {
+            const patient = item.patientId;
+            const latestReport = item.sourceReportIds?.[0];
+            const meds = latestReport?.prescribedMedications || [];
+            const isOpen = Boolean(expandedIds[item._id]);
+            const markerCount = item.concerningMarkers?.length || 0;
 
-          return (
-            <article key={item._id} className="card">
-              <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "10px", marginBottom: "10px" }}>
-                <div>
-                  <h2 className="card-title" style={{ marginBottom: "2px", fontSize: "1.15rem" }}>
-                    {patient?.mrn || "MRN"} · {patient?.fullName || "Unknown Patient"}
-                  </h2>
-                  <div className="card-muted" style={{ fontSize: "0.82rem" }}>
-                    {patient?.age ? `${patient.age}y · ` : ""}
-                    {latestReport?.uploadedBy ? `Uploaded by ${latestReport.uploadedBy} · ` : ""}
-                    {new Date(item.createdAt).toLocaleString()}
+            return (
+              <article key={item._id} className="queue-item">
+                {/* Compact List Row — Click Anywhere to Expand/Collapse */}
+                <button
+                  type="button"
+                  className={`queue-row ${isOpen ? "queue-row-open" : ""}`}
+                  aria-expanded={isOpen}
+                  onClick={() => toggleExpand(item._id)}
+                >
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                      <strong style={{ fontSize: "0.98rem", color: "var(--text)" }}>
+                        {patient?.mrn || "MRN"} · {patient?.fullName || "Unknown Patient"}
+                      </strong>
+                      {patient?.age ? (
+                        <span className="card-muted" style={{ fontSize: "0.82rem" }}>
+                          ({patient.age}y)
+                        </span>
+                      ) : null}
+                    </div>
+                    <div
+                      className="card-muted"
+                      style={{
+                        fontSize: "0.82rem",
+                        marginTop: "3px",
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                      }}
+                    >
+                      {new Date(item.createdAt).toLocaleString()}
+                      {latestReport?.uploadedBy ? ` · ${latestReport.uploadedBy}` : ""}
+                      {markerCount > 0 ? ` · ${markerCount} flagged marker(s)` : " · No abnormal markers"}
+                    </div>
                   </div>
-                </div>
 
-                <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                  <span className={urgencyBadgeClass(item.urgencyLevel)}>
-                    {item.urgencyLevel.charAt(0).toUpperCase() + item.urgencyLevel.slice(1)}
-                  </span>
-                  {item.doctorStatus === "reviewed" && (
-                    <span className="badge badge-muted">Reviewed</span>
-                  )}
-                </div>
-              </div>
-
-              <p style={{ fontSize: "0.96rem", marginBottom: "16px" }}>{item.triageSummary}</p>
-
-              {item.concerningMarkers?.length > 0 && (
-                <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginBottom: "16px" }}>
-                  {item.concerningMarkers.map((m) => (
-                    <span key={m} className="badge badge-danger">
-                      {m}
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
+                    <span className={urgencyBadgeClass(item.urgencyLevel)}>
+                      {item.urgencyLevel.charAt(0).toUpperCase() + item.urgencyLevel.slice(1)}
                     </span>
-                  ))}
-                </div>
-              )}
-
-              {item.markerTrends?.length > 0 && (
-                <div style={{ marginBottom: "18px", overflowX: "auto" }}>
-                  <div style={{ fontSize: "0.84rem", fontWeight: 600, marginBottom: "6px" }}>
-                    Biomarker Trend
+                    <span
+                      className={`badge ${
+                        item.doctorStatus === "reviewed" ? "badge-muted" : ""
+                      }`}
+                    >
+                      {item.doctorStatus === "reviewed" ? "Reviewed" : "Pending"}
+                    </span>
+                    <span className="queue-chevron" aria-hidden="true">
+                      &#9662;
+                    </span>
                   </div>
-                  <table className="table">
-                    <tbody>
-                      {item.markerTrends.map((t) => (
-                        <tr key={t.markerName}>
-                          <td style={{ fontWeight: 500 }}>{t.markerName}</td>
-                          <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                            {t.previousValue !== null && t.previousValue !== undefined
-                              ? `${t.previousValue} → ${t.currentValue} ${t.unit}`.trim()
-                              : `${t.currentValue} ${t.unit}`.trim()}
-                          </td>
-                          <td style={{ width: "44px", textAlign: "right" }}>
-                            <span className={`trend-chip trend-${t.direction}`}>
-                              {t.direction === "up"
-                                ? "↑"
-                                : t.direction === "down"
-                                ? "↓"
-                                : t.direction === "new"
-                                ? "NEW"
-                                : "—"}
+                </button>
+
+                {/* Expandable Clinical Details */}
+                {isOpen && (
+                  <div className="queue-details">
+                    <p style={{ fontSize: "0.95rem", marginBottom: "14px" }}>{item.triageSummary}</p>
+
+                    {item.concerningMarkers?.length > 0 && (
+                      <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginBottom: "14px" }}>
+                        {item.concerningMarkers.map((m) => (
+                          <span key={m} className="badge badge-danger">
+                            {m}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {item.markerTrends?.length > 0 && (
+                      <div style={{ marginBottom: "16px", overflowX: "auto" }}>
+                        <div style={{ fontSize: "0.84rem", fontWeight: 600, marginBottom: "6px" }}>
+                          Biomarker Trend
+                        </div>
+                        <table className="table">
+                          <tbody>
+                            {item.markerTrends.map((t) => (
+                              <tr key={t.markerName}>
+                                <td style={{ fontWeight: 500 }}>{t.markerName}</td>
+                                <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                                  {t.previousValue !== null && t.previousValue !== undefined
+                                    ? `${t.previousValue} → ${t.currentValue} ${t.unit}`.trim()
+                                    : `${t.currentValue} ${t.unit}`.trim()}
+                                </td>
+                                <td style={{ width: "44px", textAlign: "right" }}>
+                                  <span className={`trend-chip trend-${t.direction}`}>
+                                    {t.direction === "up"
+                                      ? "↑"
+                                      : t.direction === "down"
+                                      ? "↓"
+                                      : t.direction === "new"
+                                      ? "NEW"
+                                      : "—"}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+
+                    {meds.length > 0 && (
+                      <div style={{ marginBottom: "14px" }}>
+                        <div style={{ fontSize: "0.84rem", fontWeight: 600, marginBottom: "4px" }}>
+                          Medications
+                        </div>
+                        <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                          {meds.map((med, i) => (
+                            <span key={`${med.name}-${i}`} className="badge badge-muted">
+                              {med.name} {med.dosage} {med.frequency}
                             </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
-              {meds.length > 0 && (
-                <div style={{ marginBottom: "16px" }}>
-                  <div style={{ fontSize: "0.84rem", fontWeight: 600, marginBottom: "4px" }}>
-                    Medications
-                  </div>
-                  <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-                    {meds.map((med, i) => (
-                      <span key={`${med.name}-${i}`} className="badge badge-muted">
-                        {med.name} {med.dosage} {med.frequency}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
+                    <div className="grid-2" style={{ gap: "16px", marginBottom: "16px" }}>
+                      {item.possibleConditions?.length > 0 && (
+                        <div>
+                          <div style={{ fontSize: "0.84rem", fontWeight: 600, marginBottom: "6px" }}>
+                            Possible Considerations
+                          </div>
+                          <ul style={{ paddingLeft: "18px", fontSize: "0.88rem", color: "var(--muted)" }}>
+                            {item.possibleConditions.map((c, idx) => (
+                              <li key={`${c.condition}-${idx}`} style={{ marginBottom: "4px" }}>
+                                <strong style={{ color: "var(--text)" }}>{c.condition}</strong> —{" "}
+                                {c.reasoning}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
 
-              <div className="grid-2" style={{ gap: "16px", marginBottom: "16px" }}>
-                {item.possibleConditions?.length > 0 && (
-                  <div>
-                    <div style={{ fontSize: "0.84rem", fontWeight: 600, marginBottom: "6px" }}>
-                      Possible Considerations
+                      {item.recommendedFocusAreas?.length > 0 && (
+                        <div>
+                          <div style={{ fontSize: "0.84rem", fontWeight: 600, marginBottom: "6px" }}>
+                            Focus Areas
+                          </div>
+                          <ul style={{ paddingLeft: "18px", fontSize: "0.88rem", color: "var(--muted)" }}>
+                            {item.recommendedFocusAreas.map((area, idx) => (
+                              <li key={idx} style={{ marginBottom: "4px" }}>
+                                {area}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
                     </div>
-                    <ul style={{ paddingLeft: "18px", fontSize: "0.88rem", color: "var(--muted)" }}>
-                      {item.possibleConditions.map((c, idx) => (
-                        <li key={`${c.condition}-${idx}`} style={{ marginBottom: "4px" }}>
-                          <strong style={{ color: "var(--text)" }}>{c.condition}</strong> —{" "}
-                          {c.reasoning}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
 
-                {item.recommendedFocusAreas?.length > 0 && (
-                  <div>
-                    <div style={{ fontSize: "0.84rem", fontWeight: 600, marginBottom: "6px" }}>
-                      Focus Areas
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: "12px",
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                        paddingTop: "14px",
+                        borderTop: "1px solid var(--border)",
+                      }}
+                    >
+                      <input
+                        className="input"
+                        style={{ flex: 1, minWidth: "220px" }}
+                        type="text"
+                        placeholder="Add consultation note..."
+                        value={notesById[item._id] ?? item.doctorNotes ?? ""}
+                        onChange={(e) =>
+                          setNotesById((prev) => ({ ...prev, [item._id]: e.target.value }))
+                        }
+                      />
+                      {item.doctorStatus !== "reviewed" ? (
+                        <button
+                          type="button"
+                          className="btn"
+                          disabled={updatingId === item._id}
+                          onClick={() => handleReviewUpdate(item._id, "reviewed")}
+                        >
+                          {updatingId === item._id ? "Saving..." : "Mark Reviewed"}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-outline"
+                          disabled={updatingId === item._id}
+                          onClick={() => handleReviewUpdate(item._id, "pending_review")}
+                        >
+                          Reopen
+                        </button>
+                      )}
                     </div>
-                    <ul style={{ paddingLeft: "18px", fontSize: "0.88rem", color: "var(--muted)" }}>
-                      {item.recommendedFocusAreas.map((area, idx) => (
-                        <li key={idx} style={{ marginBottom: "4px" }}>
-                          {area}
-                        </li>
-                      ))}
-                    </ul>
                   </div>
                 )}
-              </div>
-
-              <div
-                style={{
-                  display: "flex",
-                  gap: "12px",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                  paddingTop: "14px",
-                  borderTop: "1px solid var(--border)",
-                }}
-              >
-                <input
-                  className="input"
-                  style={{ flex: 1, minWidth: "220px" }}
-                  type="text"
-                  placeholder="Add consultation note..."
-                  value={notesById[item._id] ?? item.doctorNotes ?? ""}
-                  onChange={(e) =>
-                    setNotesById((prev) => ({ ...prev, [item._id]: e.target.value }))
-                  }
-                />
-                {item.doctorStatus !== "reviewed" ? (
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={updatingId === item._id}
-                    onClick={() => handleReviewUpdate(item._id, "reviewed")}
-                  >
-                    {updatingId === item._id ? "Saving..." : "Mark Reviewed"}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn btn-outline"
-                    disabled={updatingId === item._id}
-                    onClick={() => handleReviewUpdate(item._id, "pending_review")}
-                  >
-                    Reopen
-                  </button>
-                )}
-              </div>
-            </article>
-          );
-        })}
-      </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

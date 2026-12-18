@@ -637,3 +637,66 @@ a {
     font-size: 1.55rem;
   }
 }
+
+/* Doctor Queue Compact Expandable List */
+.queue-list {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+.queue-item + .queue-item {
+  border-top: 1px solid var(--border);
+}
+
+.queue-row {
+  width: 100%;
+  background: var(--surface);
+  border: none;
+  padding: 16px 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.queue-row:hover {
+  background: #f8fafc;
+}
+
+.queue-row-open {
+  background: #f8fafc;
+}
+
+.queue-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.82rem;
+  flex-shrink: 0;
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.queue-row-open .queue-chevron {
+  transform: rotate(180deg);
+  color: var(--primary-text);
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.queue-details {
+  padding: 18px 20px 22px;
+  border-top: 1px solid var(--border);
+  background: #fcfdfe;
+}
