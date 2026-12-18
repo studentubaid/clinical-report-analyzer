@@ -9,7 +9,8 @@ import {
 } from "@/lib/clinicalStore";
 import { analyzeClinicalDocument } from "@/lib/aiAnalyzer";
 
-const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_FILES = 10;
+const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB per file
 const ALLOWED_MIME_PREFIXES = ["image/"];
 const ALLOWED_EXACT_MIMES = ["application/pdf"];
 
@@ -36,38 +37,59 @@ export async function POST(request) {
 
     const patientId = String(formData.get("patientId") || "").trim();
     const reportType = String(formData.get("reportType") || "lab_report").trim();
-    const file = formData.get("file");
+
+    const uploadedEntries = [
+      ...formData.getAll("files"),
+      ...formData.getAll("file"),
+    ].filter((entry) => entry && typeof entry !== "string" && entry.size > 0);
 
     if (!patientId) {
       return NextResponse.json({ error: "Please select a patient first." }, { status: 400 });
     }
 
-    if (!file || typeof file === "string") {
+    if (uploadedEntries.length === 0) {
       return NextResponse.json(
-        { error: "Please attach a medical report or prescription image/PDF." },
+        { error: "Please attach at least one medical report or prescription image/PDF." },
         { status: 400 }
       );
     }
 
-    if (file.size > MAX_FILE_BYTES) {
+    if (uploadedEntries.length > MAX_FILES) {
       return NextResponse.json(
-        { error: "File exceeds the 10 MB limit. Please upload a smaller image or PDF." },
+        { error: `Please upload at most ${MAX_FILES} files per analysis.` },
         { status: 400 }
       );
     }
 
-    const mimeType = detectMimeType(file);
-    const isAllowed =
-      ALLOWED_MIME_PREFIXES.some((prefix) => mimeType.startsWith(prefix)) ||
-      ALLOWED_EXACT_MIMES.includes(mimeType);
+    const attachments = [];
+    for (const file of uploadedEntries) {
+      if (file.size > MAX_FILE_BYTES) {
+        return NextResponse.json(
+          { error: `"${file.name}" exceeds the 10 MB per-file limit.` },
+          { status: 400 }
+        );
+      }
 
-    if (!isAllowed) {
-      return NextResponse.json(
-        {
-          error: `Unsupported file type (${mimeType || "unknown"}). Upload PNG, JPG, WebP, or PDF.`,
-        },
-        { status: 400 }
-      );
+      const mimeType = detectMimeType(file);
+      const isAllowed =
+        ALLOWED_MIME_PREFIXES.some((prefix) => mimeType.startsWith(prefix)) ||
+        ALLOWED_EXACT_MIMES.includes(mimeType);
+
+      if (!isAllowed) {
+        return NextResponse.json(
+          {
+            error: `Unsupported file type for "${file.name}" (${mimeType || "unknown"}). Upload PNG, JPG, WebP, or PDF.`,
+          },
+          { status: 400 }
+        );
+      }
+
+      const arrayBuffer = await file.arrayBuffer();
+      attachments.push({
+        buffer: Buffer.from(arrayBuffer),
+        mimeType,
+        fileName: file.name || "uploaded_report",
+      });
     }
 
     const patient = await findPatientById(patientId);
@@ -77,13 +99,8 @@ export async function POST(request) {
 
     const previousReports = await listReportsByPatient(patient._id);
 
-    const arrayBuffer = await file.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-
     const analysis = await analyzeClinicalDocument({
-      buffer,
-      mimeType,
-      fileName: file.name || "uploaded_report",
+      attachments,
       reportType,
       patient,
       previousReports,
@@ -106,6 +123,7 @@ export async function POST(request) {
       {
         report: savedReport,
         summary: savedSummary,
+        fileCount: attachments.length,
         aiMode: analysis.aiMode,
         storageMode: getStorageMode(),
       },

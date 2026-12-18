@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { authFetch, clearTabToken } from "@/lib/clientAuth";
+import { authFetch, clearTabToken, getTabUser } from "@/lib/clientAuth";
 
 function getRoleHintFromPath(pathname) {
   if (pathname.startsWith("/nurse")) return "nurse";
@@ -20,7 +20,6 @@ export default function Navbar() {
   const [user, setUser] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
-  // Change Password modal state
   const [pwOpen, setPwOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -30,21 +29,32 @@ export default function Navbar() {
 
   useEffect(() => {
     let active = true;
-    const roleHint = getRoleHintFromPath(pathname);
-    const url = roleHint ? `/api/auth/me?role=${roleHint}` : "/api/auth/me";
 
-    authFetch(url)
-      .then((res) => (res.ok ? res.json() : { user: null }))
-      .then((data) => {
-        if (active) setUser(data.user || null);
-      })
-      .catch(() => {
-        if (active) setUser(null);
-      });
+    function syncUser() {
+      const tabUser = getTabUser();
+      if (tabUser && active) {
+        setUser(tabUser);
+        return;
+      }
 
+      const roleHint = getRoleHintFromPath(pathname);
+      const url = roleHint ? `/api/auth/me?role=${roleHint}` : "/api/auth/me";
+      authFetch(url)
+        .then((res) => (res.ok ? res.json() : { user: null }))
+        .then((data) => {
+          if (active) setUser(data.user || null);
+        })
+        .catch(() => {
+          if (active) setUser(null);
+        });
+    }
+
+    syncUser();
     setMenuOpen(false);
+    window.addEventListener("clinical-auth-changed", syncUser);
     return () => {
       active = false;
+      window.removeEventListener("clinical-auth-changed", syncUser);
     };
   }, [pathname]);
 
@@ -60,15 +70,15 @@ export default function Navbar() {
 
   async function handleLogout() {
     setMenuOpen(false);
+    const roleToClear = user?.role;
+    clearTabToken();
+    setUser(null);
     await authFetch("/api/auth/logout", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ role: user?.role }),
+      body: JSON.stringify({ role: roleToClear }),
     });
-    clearTabToken();
-    setUser(null);
     router.push("/login");
-    router.refresh();
   }
 
   async function handleChangePassword(e) {

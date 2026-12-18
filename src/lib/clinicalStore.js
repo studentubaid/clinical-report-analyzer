@@ -138,13 +138,25 @@ function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+let starterUsersEnsured = false;
+const userByIdCache = new Map(); // userId -> { user, expiresAt }
+const USER_CACHE_TTL_MS = 15000;
+
+function invalidateUserCache(userId) {
+  if (userId) {
+    userByIdCache.delete(String(userId));
+  }
+}
+
 async function ensureStarterMongoUsers() {
+  if (starterUsersEnsured) return;
   const count = await StaffUser.countDocuments();
   if (count === 0) {
     await StaffUser.insertMany(
       createStarterUsers().map(({ _id, createdAt, updatedAt, ...doc }) => doc)
     );
   }
+  starterUsersEnsured = true;
 }
 
 export function getStorageMode() {
@@ -171,14 +183,25 @@ export async function findStaffUserByUsername(username) {
 
 export async function findStaffUserById(userId) {
   if (!userId) return null;
-
-  if (isMongoConfigured()) {
-    await connectDB();
-    return StaffUser.findById(userId).lean();
+  const key = String(userId);
+  const cached = userByIdCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.user;
   }
 
-  const db = readDemoDb();
-  return db.users.find((u) => u._id === userId) || null;
+  let user = null;
+  if (isMongoConfigured()) {
+    await connectDB();
+    user = await StaffUser.findById(userId).lean();
+  } else {
+    const db = readDemoDb();
+    user = db.users.find((u) => u._id === userId) || null;
+  }
+
+  if (user) {
+    userByIdCache.set(key, { user, expiresAt: Date.now() + USER_CACHE_TTL_MS });
+  }
+  return user;
 }
 
 export async function listStaffUsers() {
@@ -262,6 +285,8 @@ export async function createStaffUser({ username, fullName, role, department, pa
 }
 
 export async function updateStaffUser(id, { role, department, isActive, password }) {
+  invalidateUserCache(id);
+
   if (isMongoConfigured()) {
     await connectDB();
     const update = {};
@@ -270,7 +295,10 @@ export async function updateStaffUser(id, { role, department, isActive, password
     if (typeof isActive === "boolean") update.isActive = isActive;
     if (password && String(password).length >= 6) update.passwordHash = hashPassword(password);
 
-    return StaffUser.findByIdAndUpdate(id, update, { new: true, projection: { passwordHash: 0 } }).lean();
+    return StaffUser.findByIdAndUpdate(id, update, {
+      returnDocument: "after",
+      projection: { passwordHash: 0 },
+    }).lean();
   }
 
   const db = readDemoDb();

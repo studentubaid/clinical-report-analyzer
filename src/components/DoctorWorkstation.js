@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { authFetch } from "@/lib/clientAuth";
+import { authFetch, getTabUser } from "@/lib/clientAuth";
 
 export default function DoctorWorkstation({ initialUser }) {
-  const [user, setUser] = useState(initialUser);
+  const [user, setUser] = useState(() => getTabUser() || initialUser);
   const [summaries, setSummaries] = useState([]);
   const [filter, setFilter] = useState("pending_review");
   const [mrnInput, setMrnInput] = useState("");
@@ -32,12 +32,8 @@ export default function DoctorWorkstation({ initialUser }) {
   }
 
   useEffect(() => {
-    authFetch("/api/auth/me?role=doctor")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.user) setUser(data.user);
-      })
-      .catch(() => {});
+    const tabUser = getTabUser();
+    if (tabUser) setUser(tabUser);
   }, []);
 
   useEffect(() => {

@@ -35,7 +35,7 @@ const ReportSchema = new mongoose.Schema(
     },
     reportType: {
       type: String,
-      enum: ["lab_report", "prescription", "imaging_summary"],
+      enum: ["lab_report", "prescription", "imaging_summary", "mixed"],
       default: "lab_report",
     },
     reportDate: {

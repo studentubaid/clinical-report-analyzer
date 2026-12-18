@@ -28,8 +28,9 @@ function parseJsonResponse(rawText) {
   return JSON.parse(cleaned);
 }
 
-function runDemoExtraction({ reportType, fileName, patient }) {
-  const lower = (fileName || "").toLowerCase();
+function runDemoExtraction({ reportType, fileNames, patient }) {
+  const combinedName = fileNames.join(", ");
+  const lower = combinedName.toLowerCase();
 
   if (reportType === "prescription" || lower.includes("rx") || lower.includes("presc")) {
     return {
@@ -65,7 +66,7 @@ function runDemoExtraction({ reportType, fileName, patient }) {
         "Confirm whether iron supplementation addresses dropping hemoglobin.",
       ],
       urgencyLevel: "attention",
-      triageSummary: `Prescription uploaded for ${patient?.fullName || "patient"} (${fileName}). Lists Metformin, Amlodipine, and Ferrous Sulfate with recorded systolic BP 148 mmHg.`,
+      triageSummary: `Prescription uploaded for ${patient?.fullName || "patient"} (${combinedName}). Lists Metformin, Amlodipine, and Ferrous Sulfate with recorded systolic BP 148 mmHg.`,
       rawAiNotes: "Analyzed in Demo AI Mode (simulated OCR & medication extraction).",
     };
   }
@@ -94,7 +95,7 @@ function runDemoExtraction({ reportType, fileName, patient }) {
         "Consider echocardiogram or BNP if symptomatic.",
       ],
       urgencyLevel: "attention",
-      triageSummary: `Imaging summary analyzed for ${patient?.fullName || "patient"} (${fileName}). Borderline cardiothoracic ratio (0.54) flagged for clinical correlation.`,
+      triageSummary: `Imaging summary analyzed for ${patient?.fullName || "patient"} (${combinedName}). Borderline cardiothoracic ratio (0.54) flagged for clinical correlation.`,
       rawAiNotes: "Analyzed in Demo AI Mode (simulated imaging report parsing).",
     };
   }
@@ -154,12 +155,12 @@ function runDemoExtraction({ reportType, fileName, patient }) {
       "Screen for fever or localized infection given mild WBC elevation.",
     ],
     urgencyLevel: "attention",
-    triageSummary: `Lab report for ${patient?.fullName || "patient"} shows Hemoglobin low at 10.4 g/dL, HbA1c elevated at 7.4%, and WBC mildly high at 12.8 x10^3/uL.`,
+    triageSummary: `Analyzed ${fileNames.length} file(s) for ${patient?.fullName || "patient"}: Hemoglobin low at 10.4 g/dL, HbA1c elevated at 7.4%, and WBC mildly high at 12.8 x10^3/uL.`,
     rawAiNotes: "Analyzed in Demo AI Mode (set AI_MODE=gemini and GEMINI_API_KEY in .env.local for live Vision AI).",
   };
 }
 
-async function runGeminiExtraction({ buffer, mimeType, reportType, patient, previousReports }) {
+async function runGeminiExtraction({ attachments, reportType, patient, previousReports }) {
   if (!hasValidGeminiKey()) {
     const err = new Error(
       "AI_MODE is set to gemini, but GEMINI_API_KEY is missing or still a placeholder."
@@ -177,8 +178,15 @@ async function runGeminiExtraction({ buffer, mimeType, reportType, patient, prev
     medications: r.prescribedMedications,
   }));
 
-  const prompt = `You are a clinical decision support assistant helping a physician quickly review a patient's newly uploaded ${reportType}.
-Extract ONLY the actual values, lab tests, findings, and medications visible in the attached document. Do NOT invent values that are not present in the document.
+  const fileListText = attachments
+    .map((a, idx) => `${idx + 1}. ${a.fileName} (${a.mimeType})`)
+    .join("\n");
+
+  const prompt = `You are a clinical decision support assistant helping a physician quickly review ${attachments.length} newly uploaded medical document(s) (category: ${reportType}).
+Attached files:
+${fileListText}
+
+Extract and combine ONLY the actual lab markers, findings, and prescribed medications visible across ALL attached documents. Do NOT invent values that are not present.
 Never present a definitive diagnosis; frame conditions as possible considerations for a licensed physician.
 
 Patient context:
@@ -189,7 +197,7 @@ Patient context:
 Previous report history (JSON):
 ${JSON.stringify(historyDigest)}
 
-Analyze the attached medical document (${mimeType}) and return ONLY valid JSON matching this exact structure:
+Analyze all attached documents and return ONLY valid JSON matching this exact structure:
 {
   "extractedMarkers": [
     { "name": "string", "value": "number or string", "unit": "string", "referenceRange": "string", "status": "normal|low|high|critical" }
@@ -198,13 +206,20 @@ Analyze the attached medical document (${mimeType}) and return ONLY valid JSON m
     { "name": "string", "dosage": "string", "frequency": "string", "duration": "string" }
   ],
   "urgencyLevel": "routine|attention|urgent",
-  "triageSummary": "2-3 concise sentences summarizing actual findings from this document and any changes vs previous reports.",
+  "triageSummary": "2-3 concise sentences summarizing actual findings across the uploaded files and any changes vs previous reports.",
   "possibleConditions": [
     { "condition": "string", "confidence": "low|moderate|high", "reasoning": "string" }
   ],
   "recommendedFocusAreas": ["string"],
-  "rawAiNotes": "Brief notes on document date, lab name, legibility, or additional observations"
+  "rawAiNotes": "Brief notes on document dates, lab names, legibility, or multi-page synthesis"
 }`;
+
+  const fileParts = attachments.map((att) => ({
+    inlineData: {
+      mimeType: att.mimeType,
+      data: att.buffer.toString("base64"),
+    },
+  }));
 
   const configuredModel = (process.env.GEMINI_MODEL || "").trim();
   const candidateModels = configuredModel
@@ -220,15 +235,7 @@ Analyze the attached medical document (${mimeType}) and return ONLY valid JSON m
         contents: [
           {
             role: "user",
-            parts: [
-              { text: prompt },
-              {
-                inlineData: {
-                  mimeType,
-                  data: buffer.toString("base64"),
-                },
-              },
-            ],
+            parts: [{ text: prompt }, ...fileParts],
           },
         ],
         config: {
@@ -238,12 +245,11 @@ Analyze the attached medical document (${mimeType}) and return ONLY valid JSON m
 
       const parsed = parseJsonResponse(response.text);
       parsed.rawAiNotes = parsed.rawAiNotes
-        ? `${parsed.rawAiNotes} (Model: ${model})`
-        : `Analyzed with ${model}`;
+        ? `${parsed.rawAiNotes} (Model: ${model}, ${attachments.length} file(s))`
+        : `Analyzed ${attachments.length} file(s) with ${model}`;
       return parsed;
     } catch (error) {
       lastError = error;
-      // Only try next fallback model if the current model ID was not found / unsupported
       const msg = String(error?.message || "");
       if (error?.status === 404 || msg.includes("NOT_FOUND") || msg.includes("no longer available")) {
         continue;
@@ -258,6 +264,7 @@ Analyze the attached medical document (${mimeType}) and return ONLY valid JSON m
 }
 
 export async function analyzeClinicalDocument({
+  attachments,
   buffer,
   mimeType,
   fileName,
@@ -265,18 +272,23 @@ export async function analyzeClinicalDocument({
   patient,
   previousReports,
 }) {
+  const normalizedAttachments =
+    Array.isArray(attachments) && attachments.length > 0
+      ? attachments
+      : [{ buffer, mimeType, fileName: fileName || "uploaded_report" }];
+
+  const fileNames = normalizedAttachments.map((a) => a.fileName || "uploaded_report");
   const aiMode = getActiveAiMode();
 
   const parsed =
     aiMode === "gemini"
       ? await runGeminiExtraction({
-          buffer,
-          mimeType,
+          attachments: normalizedAttachments,
           reportType,
           patient,
           previousReports,
         })
-      : runDemoExtraction({ reportType, fileName, patient });
+      : runDemoExtraction({ reportType, fileNames, patient });
 
   const extractedMarkers = Array.isArray(parsed.extractedMarkers) ? parsed.extractedMarkers : [];
   const prescribedMedications = Array.isArray(parsed.prescribedMedications)
@@ -300,7 +312,7 @@ export async function analyzeClinicalDocument({
     aiMode,
     reportPayload: {
       reportType,
-      originalFileName: fileName,
+      originalFileName: fileNames.join(", "),
       extractedMarkers,
       prescribedMedications,
       rawAiNotes: parsed.rawAiNotes || "",

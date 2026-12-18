@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { authFetch } from "@/lib/clientAuth";
+import { authFetch, getTabUser } from "@/lib/clientAuth";
 
 export default function AdminWorkstation({ initialUser }) {
-  const [user, setUser] = useState(initialUser);
+  const [user, setUser] = useState(() => getTabUser() || initialUser);
   const [users, setUsers] = useState([]);
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -22,14 +22,7 @@ export default function AdminWorkstation({ initialUser }) {
 
   async function loadAdminData() {
     try {
-      const [meRes, res] = await Promise.all([
-        authFetch("/api/auth/me?role=admin"),
-        authFetch("/api/admin/users"),
-      ]);
-      if (meRes.ok) {
-        const me = await meRes.json();
-        if (me.user) setUser(me.user);
-      }
+      const res = await authFetch("/api/admin/users");
       const data = await res.json();
       if (res.ok) {
         setUsers(data.users || []);

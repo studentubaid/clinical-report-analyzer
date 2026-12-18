@@ -38,6 +38,8 @@ export async function connectDB() {
       .connect(uri, {
         bufferCommands: false,
         serverSelectionTimeoutMS: 8000,
+        maxPoolSize: 10,
+        minPoolSize: 1,
       })
       .then((mongooseInstance) => mongooseInstance);
   }

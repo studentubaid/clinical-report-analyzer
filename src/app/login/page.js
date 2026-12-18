@@ -2,7 +2,7 @@
 
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { setTabToken } from "@/lib/clientAuth";
+import { setTabSession } from "@/lib/clientAuth";
 
 function LoginForm() {
   const router = useRouter();
@@ -29,11 +29,12 @@ function LoginForm() {
 
       if (!res.ok) {
         setError(data.error || "Sign in failed.");
+        setLoading(false);
         return;
       }
 
-      // Store token in this tab's sessionStorage so other browser tabs keep their own accounts
-      setTabToken(data.token);
+      // Store token + user in this tab's sessionStorage for instant UI update & multi-tab isolation
+      setTabSession(data.token, data.user);
 
       const defaultByRole =
         data.user.role === "admin"
@@ -43,10 +44,8 @@ function LoginForm() {
           : "/nurse";
 
       router.push(nextPath || defaultByRole);
-      router.refresh();
     } catch (err) {
       setError(err.message);
-    } finally {
       setLoading(false);
     }
   }

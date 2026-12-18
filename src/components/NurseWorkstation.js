@@ -1,23 +1,23 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { authFetch } from "@/lib/clientAuth";
+import { authFetch, getTabUser } from "@/lib/clientAuth";
 
 const REPORT_TYPES = [
   { value: "lab_report", label: "Lab Report" },
   { value: "prescription", label: "Prescription" },
   { value: "imaging_summary", label: "Imaging" },
+  { value: "mixed", label: "Mixed Docs" },
 ];
 
 export default function NurseWorkstation({ initialUser }) {
   const fileInputRef = useRef(null);
-  const [user, setUser] = useState(initialUser);
+  const [user, setUser] = useState(() => getTabUser() || initialUser);
   const [aiMode, setAiMode] = useState("gemini");
   const [patients, setPatients] = useState([]);
   const [search, setSearch] = useState("");
   const [selectedPatient, setSelectedPatient] = useState(null);
 
-  // Collapsible "+ New Patient" form
   const [showNewPatient, setShowNewPatient] = useState(false);
   const [fullName, setFullName] = useState("");
   const [mrn, setMrn] = useState("");
@@ -27,52 +27,44 @@ export default function NurseWorkstation({ initialUser }) {
   const [savingPatient, setSavingPatient] = useState(false);
   const [patientFeedback, setPatientFeedback] = useState(null);
 
-  // Analyze Document state
+  // Multi-file upload state
   const [reportType, setReportType] = useState("lab_report");
-  const [file, setFile] = useState(null);
-  const [previewUrl, setPreviewUrl] = useState("");
+  const [attachments, setAttachments] = useState([]); // [{ id, file, previewUrl }]
   const [dragActive, setDragActive] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisFeedback, setAnalysisFeedback] = useState(null);
   const [analysisResult, setAnalysisResult] = useState(null);
 
-  async function loadInitial(query = "") {
-    const [meRes, healthRes, patientsRes] = await Promise.all([
-      authFetch("/api/auth/me?role=nurse"),
-      fetch("/api/health"),
-      authFetch(`/api/patients?q=${encodeURIComponent(query)}`),
-    ]);
-
-    if (meRes.ok) {
-      const meData = await meRes.json();
-      if (meData.user) setUser(meData.user);
-    }
-
-    if (healthRes.ok) {
-      const h = await healthRes.json();
-      setAiMode(h.aiMode || "demo");
-    }
-
-    if (patientsRes.ok) {
-      const pData = await patientsRes.json();
-      const list = pData.patients || [];
-      setPatients(list);
-      if (!selectedPatient && list.length > 0) {
-        setSelectedPatient(list[0]);
-      }
-    }
-  }
-
   useEffect(() => {
-    loadInitial();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const tabUser = getTabUser();
+    if (tabUser) setUser(tabUser);
+
+    Promise.all([fetch("/api/health"), authFetch("/api/patients")])
+      .then(async ([healthRes, patientsRes]) => {
+        if (healthRes.ok) {
+          const h = await healthRes.json();
+          setAiMode(h.aiMode || "demo");
+        }
+        if (patientsRes.ok) {
+          const pData = await patientsRes.json();
+          const list = pData.patients || [];
+          setPatients(list);
+          if (list.length > 0) {
+            setSelectedPatient((prev) => prev || list[0]);
+          }
+        }
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
     return () => {
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      attachments.forEach((item) => {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      });
     };
-  }, [previewUrl]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function handleSearchChange(value) {
     setSearch(value);
@@ -119,16 +111,46 @@ export default function NurseWorkstation({ initialUser }) {
     }
   }
 
-  function pickFile(picked) {
-    if (!picked) return;
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setFile(picked);
+  function addFiles(fileList) {
+    const incoming = Array.from(fileList || []);
+    if (incoming.length === 0) return;
+
     setAnalysisFeedback(null);
-    if (picked.type.startsWith("image/")) {
-      setPreviewUrl(URL.createObjectURL(picked));
-    } else {
-      setPreviewUrl("");
+    setAttachments((prev) => {
+      const existingKeys = new Set(prev.map((x) => `${x.file.name}:${x.file.size}`));
+      const next = [...prev];
+
+      for (const f of incoming) {
+        const key = `${f.name}:${f.size}`;
+        if (existingKeys.has(key) || next.length >= 10) continue;
+        existingKeys.add(key);
+        next.push({
+          id: `${key}:${Math.random().toString(36).slice(2)}`,
+          file: f,
+          previewUrl: f.type.startsWith("image/") ? URL.createObjectURL(f) : "",
+        });
+      }
+      return next;
+    });
+
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
     }
+  }
+
+  function removeAttachment(id) {
+    setAttachments((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((item) => item.id !== id);
+    });
+  }
+
+  function clearAttachments() {
+    attachments.forEach((item) => {
+      if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+    });
+    setAttachments([]);
   }
 
   async function handleAnalyze(e) {
@@ -137,8 +159,11 @@ export default function NurseWorkstation({ initialUser }) {
       setAnalysisFeedback({ type: "error", text: "Select or create a patient first." });
       return;
     }
-    if (!file) {
-      setAnalysisFeedback({ type: "error", text: "Choose a report image or PDF first." });
+    if (attachments.length === 0) {
+      setAnalysisFeedback({
+        type: "error",
+        text: "Attach at least one report image or PDF first.",
+      });
       return;
     }
 
@@ -150,7 +175,9 @@ export default function NurseWorkstation({ initialUser }) {
       const formData = new FormData();
       formData.append("patientId", selectedPatient._id);
       formData.append("reportType", reportType);
-      formData.append("file", file);
+      for (const item of attachments) {
+        formData.append("files", item.file);
+      }
 
       const res = await authFetch("/api/reports/analyze", {
         method: "POST",
@@ -164,8 +191,11 @@ export default function NurseWorkstation({ initialUser }) {
         setAnalysisResult(data);
         setAnalysisFeedback({
           type: "success",
-          text: `Sent to Doctor Queue (${data.aiMode === "gemini" ? "Gemini AI" : "Demo AI"}).`,
+          text: `Analyzed ${data.fileCount || attachments.length} file(s) with ${
+            data.aiMode === "gemini" ? "Gemini AI" : "Demo AI"
+          } and sent to Doctor Queue.`,
         });
+        clearAttachments();
       }
     } catch (err) {
       setAnalysisFeedback({ type: "error", text: err.message });
@@ -347,15 +377,13 @@ export default function NurseWorkstation({ initialUser }) {
           )}
         </section>
 
-        {/* Right Card: Analyze Document */}
+        {/* Right Card: Analyze Documents (Multi-File) */}
         <section className="card">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
             <h2 className="card-title" style={{ marginBottom: 0 }}>
-              Analyze Document
+              Analyze Documents
             </h2>
-            {selectedPatient && (
-              <span className="badge">{selectedPatient.mrn}</span>
-            )}
+            {selectedPatient && <span className="badge">{selectedPatient.mrn}</span>}
           </div>
 
           <form onSubmit={handleAnalyze}>
@@ -364,7 +392,7 @@ export default function NurseWorkstation({ initialUser }) {
                 <button
                   key={type.value}
                   type="button"
-                  style={{ flex: 1 }}
+                  style={{ flex: 1, minWidth: "90px" }}
                   className={`segment-btn ${
                     reportType === type.value ? "segment-btn-active" : ""
                   }`}
@@ -377,7 +405,7 @@ export default function NurseWorkstation({ initialUser }) {
 
             <div
               className={`dropzone ${dragActive ? "dropzone-active" : ""}`}
-              style={{ marginBottom: "16px" }}
+              style={{ marginBottom: "14px" }}
               onClick={() => fileInputRef.current?.click()}
               onDragOver={(e) => {
                 e.preventDefault();
@@ -387,40 +415,115 @@ export default function NurseWorkstation({ initialUser }) {
               onDrop={(e) => {
                 e.preventDefault();
                 setDragActive(false);
-                if (e.dataTransfer.files?.[0]) {
-                  pickFile(e.dataTransfer.files[0]);
-                }
+                addFiles(e.dataTransfer.files);
               }}
             >
               <input
                 ref={fileInputRef}
                 type="file"
+                multiple
                 accept="image/*,.pdf"
                 style={{ display: "none" }}
-                onChange={(e) => pickFile(e.target.files?.[0])}
+                onChange={(e) => addFiles(e.target.files)}
               />
               <div style={{ fontWeight: 600, fontSize: "0.95rem", marginBottom: "4px" }}>
-                {file ? file.name : "Drop report image or PDF here"}
+                Drop report images or PDFs here
               </div>
               <div className="card-muted" style={{ fontSize: "0.82rem" }}>
-                {file
-                  ? `${(file.size / 1024).toFixed(0)} KB · Click to replace`
-                  : "or click to browse PNG, JPG, WebP, or PDF (max 10 MB)"}
+                Select multiple files at once or add more (PNG, JPG, WebP, PDF · up to 10 files)
               </div>
             </div>
 
-            {previewUrl && (
-              <div style={{ marginBottom: "16px", textAlign: "center" }}>
-                <img
-                  src={previewUrl}
-                  alt="Selected document preview"
+            {attachments.length > 0 && (
+              <div style={{ marginBottom: "16px" }}>
+                <div
                   style={{
-                    maxHeight: "150px",
-                    maxWidth: "100%",
-                    borderRadius: "10px",
-                    border: "1px solid var(--border)",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    marginBottom: "8px",
+                    fontSize: "0.82rem",
+                    color: "var(--muted)",
                   }}
-                />
+                >
+                  <span>{attachments.length} file(s) attached</span>
+                  <button
+                    type="button"
+                    onClick={clearAttachments}
+                    style={{
+                      background: "transparent",
+                      border: "none",
+                      color: "var(--danger)",
+                      cursor: "pointer",
+                      fontSize: "0.82rem",
+                      fontWeight: 500,
+                    }}
+                  >
+                    Clear all
+                  </button>
+                </div>
+
+                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                  {attachments.map((item) => (
+                    <div
+                      key={item.id}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "10px",
+                        padding: "8px 10px",
+                        borderRadius: "10px",
+                        border: "1px solid var(--border)",
+                        background: "var(--bg)",
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
+                        {item.previewUrl ? (
+                          <img
+                            src={item.previewUrl}
+                            alt={item.file.name}
+                            style={{
+                              width: "36px",
+                              height: "36px",
+                              objectFit: "cover",
+                              borderRadius: "6px",
+                              border: "1px solid var(--border)",
+                            }}
+                          />
+                        ) : (
+                          <span className="badge badge-muted">PDF</span>
+                        )}
+                        <div style={{ minWidth: 0 }}>
+                          <div
+                            style={{
+                              fontSize: "0.86rem",
+                              fontWeight: 500,
+                              whiteSpace: "nowrap",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                            }}
+                          >
+                            {item.file.name}
+                          </div>
+                          <div className="card-muted" style={{ fontSize: "0.75rem" }}>
+                            {(item.file.size / 1024).toFixed(0)} KB
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={`Remove ${item.file.name}`}
+                        style={{ width: "28px", height: "28px", fontSize: "0.95rem" }}
+                        onClick={() => removeAttachment(item.id)}
+                      >
+                        &times;
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 
@@ -440,7 +543,9 @@ export default function NurseWorkstation({ initialUser }) {
               style={{ width: "100%" }}
               disabled={analyzing || !selectedPatient}
             >
-              {analyzing ? "Analyzing Document..." : "Analyze & Send to Doctor"}
+              {analyzing
+                ? `Analyzing ${attachments.length} file(s)...`
+                : `Analyze ${attachments.length > 1 ? `${attachments.length} Files ` : ""}& Send to Doctor`}
             </button>
           </form>
 
