@@ -242,12 +242,57 @@ export default function DoctorWorkstation({ initialUser }) {
                     <p style={{ fontSize: "0.95rem", marginBottom: "14px" }}>{item.triageSummary}</p>
 
                     {item.concerningMarkers?.length > 0 && (
-                      <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginBottom: "14px" }}>
+                      <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginBottom: "16px" }}>
                         {item.concerningMarkers.map((m) => (
                           <span key={m} className="badge badge-danger">
                             {m}
                           </span>
                         ))}
+                      </div>
+                    )}
+
+                    {(item.possibleConditions?.length > 0 || item.recommendedFocusAreas?.length > 0) && (
+                      <div
+                        className="grid-2"
+                        style={{
+                          gap: "16px",
+                          marginBottom: "18px",
+                          padding: "14px 16px",
+                          borderRadius: "12px",
+                          background: "var(--bg)",
+                          border: "1px solid var(--border)",
+                        }}
+                      >
+                        {item.possibleConditions?.length > 0 && (
+                          <div>
+                            <div style={{ fontSize: "0.84rem", fontWeight: 600, marginBottom: "6px" }}>
+                              Possible Considerations
+                            </div>
+                            <ul style={{ paddingLeft: "18px", fontSize: "0.88rem", color: "var(--muted)" }}>
+                              {item.possibleConditions.map((c, idx) => (
+                                <li key={`${c.condition}-${idx}`} style={{ marginBottom: "4px" }}>
+                                  <strong style={{ color: "var(--text)" }}>{c.condition}</strong> —{" "}
+                                  {c.reasoning}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+
+                        {item.recommendedFocusAreas?.length > 0 && (
+                          <div>
+                            <div style={{ fontSize: "0.84rem", fontWeight: 600, marginBottom: "6px" }}>
+                              Focus Areas
+                            </div>
+                            <ul style={{ paddingLeft: "18px", fontSize: "0.88rem", color: "var(--muted)" }}>
+                              {item.recommendedFocusAreas.map((area, idx) => (
+                                <li key={idx} style={{ marginBottom: "4px" }}>
+                                  {area}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -285,7 +330,7 @@ export default function DoctorWorkstation({ initialUser }) {
                     )}
 
                     {meds.length > 0 && (
-                      <div style={{ marginBottom: "14px" }}>
+                      <div style={{ marginBottom: "16px" }}>
                         <div style={{ fontSize: "0.84rem", fontWeight: 600, marginBottom: "4px" }}>
                           Medications
                         </div>
@@ -298,39 +343,6 @@ export default function DoctorWorkstation({ initialUser }) {
                         </div>
                       </div>
                     )}
-
-                    <div className="grid-2" style={{ gap: "16px", marginBottom: "16px" }}>
-                      {item.possibleConditions?.length > 0 && (
-                        <div>
-                          <div style={{ fontSize: "0.84rem", fontWeight: 600, marginBottom: "6px" }}>
-                            Possible Considerations
-                          </div>
-                          <ul style={{ paddingLeft: "18px", fontSize: "0.88rem", color: "var(--muted)" }}>
-                            {item.possibleConditions.map((c, idx) => (
-                              <li key={`${c.condition}-${idx}`} style={{ marginBottom: "4px" }}>
-                                <strong style={{ color: "var(--text)" }}>{c.condition}</strong> —{" "}
-                                {c.reasoning}
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-
-                      {item.recommendedFocusAreas?.length > 0 && (
-                        <div>
-                          <div style={{ fontSize: "0.84rem", fontWeight: 600, marginBottom: "6px" }}>
-                            Focus Areas
-                          </div>
-                          <ul style={{ paddingLeft: "18px", fontSize: "0.88rem", color: "var(--muted)" }}>
-                            {item.recommendedFocusAreas.map((area, idx) => (
-                              <li key={idx} style={{ marginBottom: "4px" }}>
-                                {area}
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-                    </div>
 
                     <div
                       style={{
