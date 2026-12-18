@@ -1,13 +1,16 @@
 "use client";
 
 import { Suspense, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { setTabSession } from "@/lib/clientAuth";
 
 function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
-  const nextPath = searchParams.get("next");
+  const rawNext = searchParams.get("next");
+  const safeNext =
+    rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") && !rawNext.startsWith("/login")
+      ? rawNext
+      : "";
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -33,7 +36,7 @@ function LoginForm() {
         return;
       }
 
-      // Store token + user in this tab's sessionStorage for instant UI update & multi-tab isolation
+      // Store token + user in this tab's sessionStorage for multi-tab isolation
       setTabSession(data.token, data.user);
 
       const defaultByRole =
@@ -43,7 +46,8 @@ function LoginForm() {
           ? "/doctor"
           : "/nurse";
 
-      router.push(nextPath || defaultByRole);
+      // Hard navigation bypasses any stale Next.js prefetch redirect cached before login
+      window.location.assign(safeNext || defaultByRole);
     } catch (err) {
       setError(err.message);
       setLoading(false);

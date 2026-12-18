@@ -27,13 +27,13 @@ export default function HomePage() {
           </p>
 
           <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
-            <Link href="/nurse" className="btn">
+            <Link href="/nurse" prefetch={false} className="btn">
               Nurse Counter
             </Link>
-            <Link href="/doctor" className="btn btn-hero-glass">
+            <Link href="/doctor" prefetch={false} className="btn btn-hero-glass">
               Doctor Queue
             </Link>
-            <Link href="/admin" className="btn btn-hero-glass">
+            <Link href="/admin" prefetch={false} className="btn btn-hero-glass">
               Admin Panel
             </Link>
             <Link href="/login" className="btn btn-hero-glass">
@@ -77,7 +77,7 @@ export default function HomePage() {
                 once, and let Gemini Vision AI extract biomarkers, prescribed medications, and
                 urgency signals automatically.
               </p>
-              <Link href="/nurse" className="btn btn-sm">
+              <Link href="/nurse" prefetch={false} className="btn btn-sm">
                 Open Nurse Counter
               </Link>
             </div>
@@ -98,7 +98,7 @@ export default function HomePage() {
                 up or down compared with prior visits, review suggested focus areas, and record
                 consultation notes in one place.
               </p>
-              <Link href="/doctor" className="btn btn-sm">
+              <Link href="/doctor" prefetch={false} className="btn btn-sm">
                 Open Doctor Queue
               </Link>
             </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { authFetch, clearTabToken, getTabUser } from "@/lib/clientAuth";
 
@@ -14,7 +14,6 @@ function getRoleHintFromPath(pathname) {
 
 export default function Navbar() {
   const pathname = usePathname();
-  const router = useRouter();
   const menuRef = useRef(null);
 
   const [user, setUser] = useState(null);
@@ -34,7 +33,9 @@ export default function Navbar() {
       const tabUser = getTabUser();
       if (tabUser && active) {
         setUser(tabUser);
-        return;
+        if (!pathname.startsWith("/login")) {
+          return;
+        }
       }
 
       const roleHint = getRoleHintFromPath(pathname);
@@ -42,7 +43,12 @@ export default function Navbar() {
       authFetch(url)
         .then((res) => (res.ok ? res.json() : { user: null }))
         .then((data) => {
-          if (active) setUser(data.user || null);
+          if (active) {
+            setUser(data.user || null);
+            if (!data.user && tabUser) {
+              clearTabToken();
+            }
+          }
         })
         .catch(() => {
           if (active) setUser(null);
@@ -78,7 +84,7 @@ export default function Navbar() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ role: roleToClear }),
     });
-    router.push("/login");
+    window.location.assign("/login");
   }
 
   async function handleChangePassword(e) {
@@ -129,18 +135,21 @@ export default function Navbar() {
           <nav className="nav-tabs" aria-label="Primary navigation">
             <Link
               href="/nurse"
+              prefetch={false}
               className={`nav-tab ${pathname.startsWith("/nurse") ? "nav-tab-active" : ""}`}
             >
               Nurse Counter
             </Link>
             <Link
               href="/doctor"
+              prefetch={false}
               className={`nav-tab ${pathname.startsWith("/doctor") ? "nav-tab-active" : ""}`}
             >
               Doctor Queue
             </Link>
             <Link
               href="/admin"
+              prefetch={false}
               className={`nav-tab ${pathname.startsWith("/admin") ? "nav-tab-active" : ""}`}
             >
               Admin
