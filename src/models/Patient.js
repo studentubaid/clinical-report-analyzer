@@ -9,6 +9,16 @@ const PatientSchema = new mongoose.Schema(
       trim: true,
       uppercase: true,
     },
+    cnic: {
+      type: String,
+      trim: true,
+    },
+    cnicNormalized: {
+      type: String,
+      trim: true,
+      unique: true,
+      sparse: true,
+    },
     fullName: {
       type: String,
       required: [true, "Patient full name is required"],

@@ -52,6 +52,12 @@ const ReportSchema = new mongoose.Schema(
       trim: true,
       default: "",
     },
+    externalMrn: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      default: "",
+    },
     extractedMarkers: {
       type: [MarkerSchema],
       default: [],

@@ -199,6 +199,7 @@ ${JSON.stringify(historyDigest)}
 
 Analyze all attached documents and return ONLY valid JSON matching this exact structure:
 {
+  "externalMrn": "optional lab/hospital MRN or sample ID printed on the document, or empty string if none",
   "extractedMarkers": [
     { "name": "string", "value": "number or string", "unit": "string", "referenceRange": "string", "status": "normal|low|high|critical" }
   ],
@@ -313,6 +314,7 @@ export async function analyzeClinicalDocument({
     reportPayload: {
       reportType,
       originalFileName: fileNames.join(", "),
+      externalMrn: String(parsed.externalMrn || "").trim().toUpperCase(),
       extractedMarkers,
       prescribedMedications,
       rawAiNotes: parsed.rawAiNotes || "",

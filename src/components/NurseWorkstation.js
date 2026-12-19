@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { authFetch, getTabUser } from "@/lib/clientAuth";
+import { formatCnicInput } from "@/lib/cnic";
 
 const REPORT_TYPES = [
   { value: "lab_report", label: "Lab Report" },
@@ -20,6 +21,7 @@ export default function NurseWorkstation({ initialUser }) {
 
   const [showNewPatient, setShowNewPatient] = useState(false);
   const [fullName, setFullName] = useState("");
+  const [cnic, setCnic] = useState("");
   const [mrn, setMrn] = useState("");
   const [age, setAge] = useState("");
   const [gender, setGender] = useState("unspecified");
@@ -84,7 +86,7 @@ export default function NurseWorkstation({ initialUser }) {
       const res = await authFetch("/api/patients", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fullName, mrn, age, gender, phone }),
+        body: JSON.stringify({ fullName, cnic, mrn, age, gender, phone }),
       });
       const data = await res.json();
 
@@ -93,9 +95,10 @@ export default function NurseWorkstation({ initialUser }) {
       } else {
         setPatientFeedback({
           type: "success",
-          text: `Added ${data.patient.mrn} · ${data.patient.fullName}`,
+          text: `Added ${data.patient.mrn} · ${data.patient.fullName} (${data.patient.cnic})`,
         });
         setFullName("");
+        setCnic("");
         setMrn("");
         setAge("");
         setGender("unspecified");
@@ -227,7 +230,7 @@ export default function NurseWorkstation({ initialUser }) {
             <input
               className="input"
               type="text"
-              placeholder="Search patient by MRN or name..."
+              placeholder="Search by CNIC, MRN, or name..."
               value={search}
               onChange={(e) => handleSearchChange(e.target.value)}
             />
@@ -258,12 +261,19 @@ export default function NurseWorkstation({ initialUser }) {
                     onClick={() => setSelectedPatient(p)}
                   >
                     <span>
-                      <strong style={{ fontWeight: 600 }}>{p.mrn}</strong> · {p.fullName}
-                      {p.age ? (
-                        <span style={{ color: "var(--muted)", marginLeft: "6px", fontSize: "0.82rem" }}>
-                          {p.age}y
-                        </span>
-                      ) : null}
+                      <div>
+                        <strong style={{ fontWeight: 600 }}>{p.mrn}</strong> · {p.fullName}
+                        {p.age ? (
+                          <span style={{ color: "var(--muted)", marginLeft: "6px", fontSize: "0.82rem" }}>
+                            {p.age}y
+                          </span>
+                        ) : null}
+                      </div>
+                      {p.cnic && (
+                        <div style={{ fontSize: "0.78rem", color: "var(--muted)", marginTop: "2px" }}>
+                          CNIC: {p.cnic}
+                        </div>
+                      )}
                     </span>
                     {isSelected && (
                       <span style={{ color: "var(--primary-text)", fontWeight: 700 }}>&#10003;</span>
@@ -312,6 +322,20 @@ export default function NurseWorkstation({ initialUser }) {
                   placeholder="e.g. Ayesha Khan"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
+                />
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="new-cnic">CNIC / National ID * (13 digits)</label>
+                <input
+                  id="new-cnic"
+                  className="input"
+                  type="text"
+                  required
+                  inputMode="numeric"
+                  placeholder="35202-1234567-1"
+                  value={cnic}
+                  onChange={(e) => setCnic(formatCnicInput(e.target.value))}
                 />
               </div>
 
@@ -383,7 +407,12 @@ export default function NurseWorkstation({ initialUser }) {
             <h2 className="card-title" style={{ marginBottom: 0 }}>
               Analyze Documents
             </h2>
-            {selectedPatient && <span className="badge">{selectedPatient.mrn}</span>}
+            {selectedPatient && (
+              <span className="badge">
+                {selectedPatient.mrn}
+                {selectedPatient.cnic ? ` · ${selectedPatient.cnic}` : ""}
+              </span>
+            )}
           </div>
 
           <form onSubmit={handleAnalyze}>

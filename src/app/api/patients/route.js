@@ -42,6 +42,7 @@ export async function POST(request) {
 
     const patient = await createPatient({
       mrn: body.mrn,
+      cnic: body.cnic,
       fullName,
       age: body.age,
       gender: body.gender,

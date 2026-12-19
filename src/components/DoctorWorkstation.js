@@ -14,12 +14,12 @@ export default function DoctorWorkstation({ initialUser }) {
   const [notesById, setNotesById] = useState({});
   const [updatingId, setUpdatingId] = useState("");
 
-  async function fetchSummaries(statusFilter = filter, mrnFilter = activeMrn) {
+  async function fetchSummaries(statusFilter = filter, searchFilter = activeMrn) {
     try {
       const params = new URLSearchParams();
       params.set("status", statusFilter);
-      if (mrnFilter.trim()) {
-        params.set("mrn", mrnFilter.trim());
+      if (searchFilter.trim()) {
+        params.set("q", searchFilter.trim());
       }
 
       const res = await authFetch(`/api/summaries?${params.toString()}`);
@@ -143,8 +143,8 @@ export default function DoctorWorkstation({ initialUser }) {
           <input
             className="input"
             type="text"
-            placeholder="Search MRN..."
-            style={{ width: "220px" }}
+            placeholder="Search MRN or CNIC..."
+            style={{ width: "240px" }}
             value={mrnInput}
             onChange={(e) => setMrnInput(e.target.value)}
           />
@@ -164,11 +164,11 @@ export default function DoctorWorkstation({ initialUser }) {
       {!loading && summaries.length === 0 && (
         <div className="card">
           <h2 className="card-title">
-            {activeMrn ? `No summaries found for MRN "${activeMrn}"` : "No cases in this queue"}
+            {activeMrn ? `No summaries found for "${activeMrn}"` : "No cases in this queue"}
           </h2>
           <p className="card-muted">
             {activeMrn
-              ? "Try clearing the MRN filter or switching to All."
+              ? "Try clearing the MRN / CNIC filter or switching to All."
               : "Analyzed reports uploaded by nurses will appear here automatically."}
           </p>
         </div>
@@ -197,6 +197,16 @@ export default function DoctorWorkstation({ initialUser }) {
                       <strong style={{ fontSize: "0.98rem", color: "var(--text)" }}>
                         {patient?.mrn || "MRN"} · {patient?.fullName || "Unknown Patient"}
                       </strong>
+                      {patient?.cnic && (
+                        <span className="code-pill" style={{ fontSize: "0.76rem" }}>
+                          CNIC: {patient.cnic}
+                        </span>
+                      )}
+                      {latestReport?.externalMrn && (
+                        <span className="code-pill" style={{ fontSize: "0.76rem" }}>
+                          Lab MRN: {latestReport.externalMrn}
+                        </span>
+                      )}
                       {patient?.age ? (
                         <span className="card-muted" style={{ fontSize: "0.82rem" }}>
                           ({patient.age}y)

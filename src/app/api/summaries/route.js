@@ -9,9 +9,9 @@ export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
     const status = (searchParams.get("status") || "all").trim();
-    const mrn = (searchParams.get("mrn") || "").trim();
+    const q = (searchParams.get("q") || searchParams.get("mrn") || "").trim();
 
-    const summaries = await listClinicalSummaries({ status, mrn });
+    const summaries = await listClinicalSummaries({ status, query: q });
     return NextResponse.json({
       summaries,
       storageMode: getStorageMode(),

@@ -3,6 +3,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { connectDB, isMongoConfigured } from "@/lib/mongodb";
 import { hashPassword } from "@/lib/password";
+import { normalizeCnic } from "@/lib/cnic";
 import Patient from "@/models/Patient";
 import Report from "@/models/Report";
 import ClinicalSummary from "@/models/ClinicalSummary";
@@ -59,6 +60,8 @@ function createInitialDemoDb() {
       {
         _id: samplePatientId,
         mrn: "MRN-1001",
+        cnic: "35202-1001001-1",
+        cnicNormalized: "3520210010011",
         fullName: "Ayesha Khan (Demo Patient)",
         age: 46,
         gender: "female",
@@ -364,25 +367,33 @@ export async function getClinicStats() {
 // ============================================================
 
 export async function listPatients(query = "") {
+  const q = String(query || "").trim();
+  const digitsOnly = q.replace(/\D/g, "");
+
   if (isMongoConfigured()) {
     await connectDB();
-    const escaped = escapeRegex(query);
-    const filter = query
-      ? {
-          $or: [
-            { fullName: { $regex: escaped, $options: "i" } },
-            { mrn: { $regex: escaped, $options: "i" } },
-          ],
-        }
-      : {};
+    const escaped = escapeRegex(q);
+    const orClauses = [
+      { fullName: { $regex: escaped, $options: "i" } },
+      { mrn: { $regex: escaped, $options: "i" } },
+      { cnic: { $regex: escaped, $options: "i" } },
+    ];
+    if (digitsOnly.length >= 3) {
+      orClauses.push({ cnicNormalized: { $regex: escapeRegex(digitsOnly) } });
+    }
+    const filter = q ? { $or: orClauses } : {};
     return Patient.find(filter).sort({ createdAt: -1 }).limit(50).lean();
   }
 
   const db = readDemoDb();
-  const q = query.trim().toLowerCase();
+  const lower = q.toLowerCase();
   const filtered = q
     ? db.patients.filter(
-        (p) => p.fullName.toLowerCase().includes(q) || p.mrn.toLowerCase().includes(q)
+        (p) =>
+          p.fullName.toLowerCase().includes(lower) ||
+          p.mrn.toLowerCase().includes(lower) ||
+          (p.cnic || "").toLowerCase().includes(lower) ||
+          (digitsOnly.length >= 3 && (p.cnicNormalized || "").includes(digitsOnly))
       )
     : db.patients;
   return [...filtered].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
@@ -398,20 +409,41 @@ export async function findPatientById(patientId) {
   return db.patients.find((p) => p._id === patientId) || null;
 }
 
-export async function createPatient({ mrn, fullName, age, gender, phone }) {
+export async function createPatient({ mrn, cnic, fullName, age, gender, phone }) {
   const normalizedMrn =
     (mrn || "").trim().toUpperCase() || `MRN-${Math.floor(1000 + Math.random() * 9000)}`;
+  const parsedCnic = normalizeCnic(cnic);
+
+  if (!parsedCnic.isValid) {
+    const err = new Error(
+      "A valid 13-digit CNIC / National ID number is required (e.g. 35202-1234567-1)."
+    );
+    err.statusCode = 400;
+    throw err;
+  }
 
   if (isMongoConfigured()) {
     await connectDB();
-    const existing = await Patient.findOne({ mrn: normalizedMrn }).lean();
-    if (existing) {
+    const existingMrn = await Patient.findOne({ mrn: normalizedMrn }).lean();
+    if (existingMrn) {
       const err = new Error(`A patient with MRN ${normalizedMrn} already exists.`);
       err.statusCode = 409;
       throw err;
     }
+
+    const existingCnic = await Patient.findOne({ cnicNormalized: parsedCnic.digits }).lean();
+    if (existingCnic) {
+      const err = new Error(
+        `A patient with CNIC ${parsedCnic.formatted} is already registered (${existingCnic.mrn} · ${existingCnic.fullName}).`
+      );
+      err.statusCode = 409;
+      throw err;
+    }
+
     const created = await Patient.create({
       mrn: normalizedMrn,
+      cnic: parsedCnic.formatted,
+      cnicNormalized: parsedCnic.digits,
       fullName,
       age: age !== undefined && age !== "" ? Number(age) : undefined,
       gender: gender || "unspecified",
@@ -427,10 +459,21 @@ export async function createPatient({ mrn, fullName, age, gender, phone }) {
     throw err;
   }
 
+  const existingDemoCnic = db.patients.find((p) => p.cnicNormalized === parsedCnic.digits);
+  if (existingDemoCnic) {
+    const err = new Error(
+      `A patient with CNIC ${parsedCnic.formatted} is already registered (${existingDemoCnic.mrn} · ${existingDemoCnic.fullName}).`
+    );
+    err.statusCode = 409;
+    throw err;
+  }
+
   const now = new Date().toISOString();
   const patient = {
     _id: crypto.randomUUID(),
     mrn: normalizedMrn,
+    cnic: parsedCnic.formatted,
+    cnicNormalized: parsedCnic.digits,
     fullName,
     age: age !== undefined && age !== "" ? Number(age) : undefined,
     gender: gender || "unspecified",
@@ -481,10 +524,10 @@ export async function createClinicalSummary(summaryData) {
     await connectDB();
     const created = await ClinicalSummary.create(summaryData);
     return ClinicalSummary.findById(created._id)
-      .populate("patientId", "mrn fullName age gender")
+      .populate("patientId", "mrn cnic fullName age gender")
       .populate(
         "sourceReportIds",
-        "reportType reportDate uploadedBy originalFileName extractedMarkers prescribedMedications"
+        "reportType reportDate uploadedBy originalFileName externalMrn extractedMarkers prescribedMedications"
       )
       .lean();
   }
@@ -512,10 +555,11 @@ export async function createClinicalSummary(summaryData) {
 }
 
 /**
- * Lists clinical summaries filtered by review status AND/OR patient MRN.
+ * Lists clinical summaries filtered by review status AND/OR patient MRN / CNIC / external lab MRN.
  */
-export async function listClinicalSummaries({ status = "all", mrn = "" } = {}) {
-  const mrnQuery = String(mrn || "").trim();
+export async function listClinicalSummaries({ status = "all", mrn = "", query = "" } = {}) {
+  const searchQuery = String(query || mrn || "").trim();
+  const digitsOnly = searchQuery.replace(/\D/g, "");
 
   if (isMongoConfigured()) {
     await connectDB();
@@ -524,22 +568,40 @@ export async function listClinicalSummaries({ status = "all", mrn = "" } = {}) {
       filter.doctorStatus = status;
     }
 
-    if (mrnQuery) {
-      const matchingPatients = await Patient.find(
-        { mrn: { $regex: escapeRegex(mrnQuery), $options: "i" } },
-        { _id: 1 }
-      ).lean();
-      if (matchingPatients.length === 0) {
+    if (searchQuery) {
+      const escaped = escapeRegex(searchQuery);
+      const patientOr = [
+        { mrn: { $regex: escaped, $options: "i" } },
+        { cnic: { $regex: escaped, $options: "i" } },
+      ];
+      if (digitsOnly.length >= 3) {
+        patientOr.push({ cnicNormalized: { $regex: escapeRegex(digitsOnly) } });
+      }
+
+      const [matchingPatients, matchingReports] = await Promise.all([
+        Patient.find({ $or: patientOr }, { _id: 1 }).lean(),
+        Report.find({ externalMrn: { $regex: escaped, $options: "i" } }, { _id: 1 }).lean(),
+      ]);
+
+      const searchOr = [];
+      if (matchingPatients.length > 0) {
+        searchOr.push({ patientId: { $in: matchingPatients.map((p) => p._id) } });
+      }
+      if (matchingReports.length > 0) {
+        searchOr.push({ sourceReportIds: { $in: matchingReports.map((r) => r._id) } });
+      }
+
+      if (searchOr.length === 0) {
         return [];
       }
-      filter.patientId = { $in: matchingPatients.map((p) => p._id) };
+      filter.$or = searchOr;
     }
 
     return ClinicalSummary.find(filter)
-      .populate("patientId", "mrn fullName age gender")
+      .populate("patientId", "mrn cnic fullName age gender")
       .populate(
         "sourceReportIds",
-        "reportType reportDate uploadedBy originalFileName extractedMarkers prescribedMedications"
+        "reportType reportDate uploadedBy originalFileName externalMrn extractedMarkers prescribedMedications"
       )
       .sort({ createdAt: -1 })
       .limit(50)
@@ -547,20 +609,34 @@ export async function listClinicalSummaries({ status = "all", mrn = "" } = {}) {
   }
 
   const db = readDemoDb();
-  const normalizedMrn = mrnQuery.toLowerCase();
+  const normalizedSearch = searchQuery.toLowerCase();
 
   let filtered =
     status === "pending_review" || status === "reviewed"
       ? db.summaries.filter((s) => s.doctorStatus === status)
       : db.summaries;
 
-  if (normalizedMrn) {
+  if (normalizedSearch) {
     const matchingPatientIds = new Set(
       db.patients
-        .filter((p) => p.mrn.toLowerCase().includes(normalizedMrn))
+        .filter(
+          (p) =>
+            p.mrn.toLowerCase().includes(normalizedSearch) ||
+            (p.cnic || "").toLowerCase().includes(normalizedSearch) ||
+            (digitsOnly.length >= 3 && (p.cnicNormalized || "").includes(digitsOnly))
+        )
         .map((p) => p._id)
     );
-    filtered = filtered.filter((s) => matchingPatientIds.has(s.patientId));
+    const matchingReportIds = new Set(
+      db.reports
+        .filter((r) => (r.externalMrn || "").toLowerCase().includes(normalizedSearch))
+        .map((r) => r._id)
+    );
+    filtered = filtered.filter(
+      (s) =>
+        matchingPatientIds.has(s.patientId) ||
+        (s.sourceReportIds || []).some((rid) => matchingReportIds.has(rid))
+    );
   }
 
   return [...filtered]
@@ -579,11 +655,11 @@ export async function updateClinicalSummaryReview(id, { doctorStatus, doctorNote
     if (doctorStatus) update.doctorStatus = doctorStatus;
     if (typeof doctorNotes === "string") update.doctorNotes = doctorNotes;
 
-    return ClinicalSummary.findByIdAndUpdate(id, update, { new: true })
-      .populate("patientId", "mrn fullName age gender")
+    return ClinicalSummary.findByIdAndUpdate(id, update, { returnDocument: "after" })
+      .populate("patientId", "mrn cnic fullName age gender")
       .populate(
         "sourceReportIds",
-        "reportType reportDate uploadedBy originalFileName extractedMarkers prescribedMedications"
+        "reportType reportDate uploadedBy originalFileName externalMrn extractedMarkers prescribedMedications"
       )
       .lean();
   }
