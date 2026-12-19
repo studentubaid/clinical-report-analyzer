@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>ClinicalPulse AI — Presentation Slides</title>
+  <style>
+    @page {
+      size: 13.333in 7.5in;
+      margin: 0;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #0f172a;
+      background: #f8fafc;
+    }
+    .slide {
+      width: 13.333in;
+      height: 7.5in;
+      padding: 0.65in 0.8in;
+      background: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      page-break-after: always;
+      position: relative;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .slide-dark {
+      background: linear-gradient(135deg, #0f172a 0%, #134e4a 100%);
+      color: #ffffff;
+    }
+    .tag {
+      display: inline-block;
+      background: #ccfbf1;
+      color: #0f766e;
+      font-weight: 700;
+      font-size: 12pt;
+      padding: 6px 14px;
+      border-radius: 999px;
+      margin-bottom: 16px;
+    }
+    .slide-dark .tag {
+      background: rgba(204, 251, 241, 0.2);
+      color: #99f6e4;
+    }
+    h1 { font-size: 44pt; line-height: 1.15; letter-spacing: -0.02em; }
+    h2 { font-size: 30pt; line-height: 1.2; letter-spacing: -0.02em; margin-bottom: 20px; }
+    h3 { font-size: 18pt; color: #0f766e; margin-bottom: 10px; }
+    p, li { font-size: 17pt; line-height: 1.45; color: #334155; }
+    .slide-dark p { color: #cbd5e1; }
+    ul { padding-left: 26px; }
+    li { margin-bottom: 12px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 26px;
+    }
+    .img-frame {
+      width: 100%;
+      height: 3.8in;
+      object-fit: cover;
+      border-radius: 14px;
+      border: 1px solid #e2e8f0;
+    }
+    .footer {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11pt;
+      color: #64748b;
+      border-top: 1px solid #e2e8f0;
+      padding-top: 12px;
+    }
+    .slide-dark .footer {
+      color: #94a3b8;
+      border-top-color: rgba(255, 255, 255, 0.15);
+    }
+    .code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: #f1f5f9;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 14pt;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 14.5pt; }
+    th, td { border: 1px solid #e2e8f0; padding: 12px 14px; text-align: left; }
+    th { background: #f1f5f9; font-weight: 700; }
+  </style>
+</head>
+<body>
+
+  <!-- Slide 1 -->
+  <section class="slide slide-dark">
+    <div>
+      <span class="tag">Semester Project Presentation</span>
+      <h1 style="margin-top: 24px;">ClinicalPulse AI</h1>
+      <p style="font-size: 22pt; margin-top: 14px; max-width: 9.5in;">
+        AI-Powered Clinical Report Analyzer &amp; Longitudinal Decision Support System
+      </p>
+      <div style="margin-top: 42px; font-size: 16pt; color: #99f6e4;">
+        <div><strong>Live App:</strong> https://clinical-report-analyzer.vercel.app</div>
+        <div style="margin-top: 8px;"><strong>GitHub:</strong> github.com/studentubaid/clinical-report-analyzer</div>
+        <div style="margin-top: 8px;"><strong>Presenter:</strong> Ubaid ur Rehman · [Roll Number]</div>
+      </div>
+    </div>
+    <div class="footer"><span>ClinicalPulse AI</span><span>Slide 1 / 12</span></div>
+  </section>
+
+  <!-- Slide 2 -->
+  <section class="slide">
+    <div>
+      <span class="tag">1 · Problem</span>
+      <h2>Why Outpatient Clinics Lose Time Reading Reports</h2>
+      <div class="grid-2" style="align-items: center;">
+        <div class="card">
+          <ul>
+            <li>Patients bring <strong>multi-page lab reports &amp; prescriptions</strong> from different labs.</li>
+            <li>Doctors waste consultation time scanning dense tables for abnormal values.</li>
+            <li>Gradual marker shifts across visits (e.g., falling Hemoglobin, rising HbA1c) are easy to miss.</li>
+            <li>External labs assign <strong>different MRNs</strong>, breaking patient history across visits.</li>
+          </ul>
+        </div>
+        <img class="img-frame" src="../../public/images/workflow-nurse.jpg" alt="Nurse scanning reports" />
+      </div>
+    </div>
+    <div class="footer"><span>ClinicalPulse AI</span><span>Slide 2 / 12</span></div>
+  </section>
+
+  <!-- Slide 3 -->
+  <section class="slide">
+    <div>
+      <span class="tag">2 · Gap &amp; AI Tests</span>
+      <h2>Why Existing Options Fall Short</h2>
+      <table>
+        <thead>
+          <tr><th>Option</th><th>What It Lacks</th><th>ClinicalPulse AI Advantage</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Manual Paper Review</td><td>Slow; no automated visit-to-visit comparison</td><td>Instant structured summary + biomarker trend table</td></tr>
+          <tr><td>Hospital EHRs</td><td>Expensive; don't parse outside lab photos/PDFs</td><td>Uploads any lab image/PDF directly via Gemini Vision</td></tr>
+          <tr><td>ChatGPT (Single Prompt)</td><td>Fails ChatGPT test: no CNIC database memory or Nurse→Doctor flow</td><td>Persistent Atlas history, CNIC anchor, and role-based portal</td></tr>
+        </tbody>
+      </table>
+      <div class="card" style="margin-top: 22px; background: #f0fdfa; border-color: #0d9488;">
+        <p><strong>Passes Remove-the-AI Test:</strong> Without Gemini Vision extraction, uploaded report images and PDFs cannot be turned into structured markers or cross-visit trends.</p>
+      </div>
+    </div>
+    <div class="footer"><span>ClinicalPulse AI</span><span>Slide 3 / 12</span></div>
+  </section>
+
+  <!-- Slide 4 -->
+  <section class="slide">
+    <div>
+      <span class="tag">3 · Solution Workflow</span>
+      <h2>End-to-End Clinic Workflow</h2>
+      <div class="grid-3">
+        <div class="card">
+          <h3>1 · Admin</h3>
+          <p>Creates &amp; manages Nurse and Doctor accounts, toggles active access, and monitors clinic metrics.</p>
+        </div>
+        <div class="card">
+          <h3>2 · Nurse Counter</h3>
+          <p>Finds/registers patient by unique <strong>13-digit CNIC &amp; MRN</strong>, drops multiple images/PDFs, triggers AI.</p>
+        </div>
+        <div class="card">
+          <h3>3 · Doctor Queue</h3>
+          <p>Searches by <strong>MRN or CNIC</strong>, opens expandable summary rows, checks trends &amp; focus areas, marks reviewed.</p>
+        </div>
+      </div>
+    </div>
+    <div class="footer"><span>ClinicalPulse AI</span><span>Slide 4 / 12</span></div>
+  </section>
+
+  <!-- Slide 5 -->
+  <section class="slide">
+    <div>
+      <span class="tag">4 · Architecture</span>
+      <h2>Next.js Full-Stack Architecture (Path A on Vercel)</h2>
+      <div class="grid-2" style="align-items: center;">
+        <div class="card">
+          <ul>
+            <li><strong>Frontend:</strong> Next.js 16 App Router (React 19) with minimalist alabaster/teal UI.</li>
+            <li><strong>Backend:</strong> Node.js Route Handlers (<span class="code">/api/*</span>) + <span class="code">src/proxy.js</span>.</li>
+            <li><strong>Database:</strong> MongoDB Atlas + Mongoose with <span class="code">global.mongoose</span> connection pooling.</li>
+            <li><strong>Security Boundary:</strong> Browser never touches MongoDB or Gemini directly.</li>
+          </ul>
+        </div>
+        <img class="img-frame" src="../../public/images/workflow-doctor.jpg" alt="Doctor reviewing trends" />
+      </div>
+    </div>
+    <div class="footer"><span>ClinicalPulse AI</span><span>Slide 5 / 12</span></div>
+  </section>
+
+  <!-- Slide 6 -->
+  <section class="slide">
+    <div>
+      <span class="tag">5 · AI Pipeline (Level 3)</span>
+      <h2>7-Step Engineered AI Pipeline</h2>
+      <div class="grid-2">
+        <div class="card">
+          <ol style="padding-left: 24px;">
+            <li style="margin-bottom: 10px;"><strong>Input:</strong> Multi-file images/PDFs + patient ID</li>
+            <li style="margin-bottom: 10px;"><strong>Validate:</strong> Nurse/Admin auth, MIME, 10 MB limit</li>
+            <li style="margin-bottom: 10px;"><strong>Prepare:</strong> Buffers + up to 5 prior reports from Atlas</li>
+            <li style="margin-bottom: 10px;"><strong>AI Model:</strong> <span class="code">gemini-3.5-flash</span> JSON mode</li>
+          </ol>
+        </div>
+        <div class="card">
+          <ol start="5" style="padding-left: 24px;">
+            <li style="margin-bottom: 10px;"><strong>Verify:</strong> Strict JSON parse + deterministic JS delta engine (<span class="code">trendEngine.js</span>) + explicit <span class="code">502</span> error</li>
+            <li style="margin-bottom: 10px;"><strong>Store:</strong> Save <span class="code">Report</span> &amp; <span class="code">ClinicalSummary</span></li>
+            <li style="margin-bottom: 10px;"><strong>Present:</strong> Top-placed Considerations &amp; Focus Areas</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+    <div class="footer"><span>ClinicalPulse AI</span><span>Slide 6 / 12</span></div>
+  </section>
+
+  <!-- Slide 7 -->
+  <section class="slide">
+    <div>
+      <span class="tag">6 · Data Architecture</span>
+      <h2>CNIC Anchor + 4 MongoDB Collections</h2>
+      <table>
+        <thead>
+          <tr><th>Collection</th><th>Purpose &amp; Architectural Decision</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><span class="code">staffusers</span></td><td>Hashed staff accounts (<span class="code">nurse</span>, <span class="code">doctor</span>, <span class="code">admin</span>) with active status</td></tr>
+          <tr><td><span class="code">patients</span></td><td>Anchored by unique <strong>13-digit CNIC</strong> (<span class="code">cnicNormalized</span>, sparse unique index) + clinic MRN</td></tr>
+          <tr><td><span class="code">reports</span></td><td>Timestamped extracted markers, medications, &amp; lab <span class="code">externalMrn</span> across multiple files</td></tr>
+          <tr><td><span class="code">clinicalsummaries</span></td><td>Urgency, triage summary, trends, considerations, focus areas &amp; doctor review state</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="footer"><span>ClinicalPulse AI</span><span>Slide 7 / 12</span></div>
+  </section>
+
+  <!-- Slide 8 -->
+  <section class="slide">
+    <div>
+      <span class="tag">7 · Security &amp; UX</span>
+      <h2>Role Protection, Multi-Tab Auth &amp; Minimalist UX</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Security</h3>
+          <ul>
+            <li><span class="code">scryptSync</span> + 16-byte salt + <span class="code">timingSafeEqual</span></li>
+            <li>Admin-only staff creation (no public signup)</li>
+            <li>Self-service Change Password inside top-right <span class="code">⋮</span> menu</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Multi-Tab &amp; Minimalist UX</h3>
+          <ul>
+            <li>Per-tab <span class="code">sessionStorage</span> tokens + role cookies allow simultaneous Doctor &amp; Admin tabs</li>
+            <li>Compact expandable Doctor Queue rows</li>
+            <li>Dual MRN + CNIC search across labs</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="footer"><span>ClinicalPulse AI</span><span>Slide 8 / 12</span></div>
+  </section>
+
+  <!-- Slide 9 -->
+  <section class="slide">
+    <div>
+      <span class="tag">8 · Engineering Challenges</span>
+      <h2>Real Bugs Diagnosed &amp; Solved</h2>
+      <div class="card">
+        <ul>
+          <li><strong>Gemini Model Retirement (<span class="code">404</span>):</strong> Switched to <span class="code">gemini-3.5-flash</span> and removed silent demo fallback so failures report explicitly.</li>
+          <li><strong>Next.js Prefetch Redirect Loop:</strong> Fixed stale client router cache on Vercel using <span class="code">prefetch={false}</span> and <span class="code">window.location.assign()</span>.</li>
+          <li><strong>Sign-In Latency:</strong> Added connection pooling + cached starter check + 15s user cache (cold login <span class="code">1809 ms → 673 ms</span>, warm <span class="code">265–336 ms</span>).</li>
+          <li><strong>Multi-Lab MRN Mismatch:</strong> Unified reports under unique 13-digit CNIC + extracted <span class="code">externalMrn</span>.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer"><span>ClinicalPulse AI</span><span>Slide 9 / 12</span></div>
+  </section>
+
+  <!-- Slide 10 -->
+  <section class="slide">
+    <div>
+      <span class="tag">9 · Verification</span>
+      <h2>Verified Build &amp; End-to-End Tests</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Automated Verification (16 / 16 Pass)</h3>
+          <ul>
+            <li><span class="code">npm run build</span> clean across all 17 routes</li>
+            <li>Auth guards: <span class="code">307</span> / <span class="code">401</span> / <span class="code">403</span> / <span class="code">404</span></li>
+            <li>CNIC rules: <span class="code">400</span> invalid, <span class="code">201</span> valid, <span class="code">409</span> duplicate</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Live AI &amp; Search Proof</h3>
+          <ul>
+            <li>Single &amp; multi-file PDF Gemini extraction (<span class="code">201</span>)</li>
+            <li>Longitudinal trend delta verified (<span class="code">Hemoglobin -17.5%</span>)</li>
+            <li>Doctor dual CNIC &amp; MRN search verified (<span class="code">byCnic=1, byMrn=1</span>)</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="footer"><span>ClinicalPulse AI</span><span>Slide 10 / 12</span></div>
+  </section>
+
+  <!-- Slide 11 -->
+  <section class="slide">
+    <div>
+      <span class="tag">10 · Limitations &amp; Roadmap</span>
+      <h2>Honest Limitations &amp; Future Work</h2>
+      <div class="card">
+        <ul>
+          <li><strong>Medical Disclaimer:</strong> Decision support only—never replaces licensed physician diagnosis.</li>
+          <li><strong>Daily AI Quota Counter:</strong> Add per-user daily rate limiting in MongoDB to protect API budget.</li>
+          <li><strong>Original Scan Storage:</strong> Connect <strong>Vercel Blob</strong> so doctors can also preview original uploaded images alongside extracted summaries.</li>
+          <li><strong>Expanded Clinical Evaluation:</strong> Benchmark accuracy across 20+ diverse clinic report samples.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer"><span>ClinicalPulse AI</span><span>Slide 11 / 12</span></div>
+  </section>
+
+  <!-- Slide 12 -->
+  <section class="slide slide-dark">
+    <div>
+      <span class="tag">11 · Live Demo &amp; Q&amp;A</span>
+      <h1 style="margin-top: 24px;">Thank You — Questions?</h1>
+      <p style="font-size: 20pt; margin-top: 18px;">
+        Test live on <strong>https://clinical-report-analyzer.vercel.app</strong>
+      </p>
+      <div style="margin-top: 32px; font-size: 16pt; color: #cbd5e1;">
+        <div><strong>Nurse:</strong> <span class="code" style="color: #0f172a;">nurse1 / nurse123</span></div>
+        <div style="margin-top: 10px;"><strong>Doctor:</strong> <span class="code" style="color: #0f172a;">doctor1 / doctor123</span></div>
+        <div style="margin-top: 10px;"><strong>Admin:</strong> <span class="code" style="color: #0f172a;">admin / admin123</span></div>
+      </div>
+    </div>
+    <div class="footer"><span>ClinicalPulse AI</span><span>Slide 12 / 12</span></div>
+  </section>
+
+</body>
+</html>
