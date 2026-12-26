@@ -1,0 +1,163 @@
+\documentclass[10pt,landscape]{article}
+\usepackage[paperwidth=14in,paperheight=8.5in,margin=0.45in]{geometry}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\pagestyle{empty}
+
+\pgfdeclarelayer{background}
+\pgfsetlayers{background,main}
+
+\definecolor{stagebg}{RGB}{244,247,250}
+\definecolor{stageborder}{RGB}{120,135,150}
+\definecolor{subbg}{RGB}{226,232,240}
+\definecolor{darkslate}{RGB}{15,23,42}
+\definecolor{darkpill}{RGB}{51,65,85}
+\definecolor{tealaccent}{RGB}{13,148,136}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries ClinicalPulse AI --- System Architecture}
+\end{center}
+\vspace{0.25cm}
+
+\begin{center}
+\begin{tikzpicture}[
+  font=\sffamily\footnotesize,
+  >=Latex,
+  mainbox/.style={
+    draw=darkslate, thick, rounded corners=4pt, fill=white,
+    align=center, text width=2.0in, minimum height=0.48in,
+    inner sep=5pt, font=\sffamily\small\bfseries
+  },
+  subbox/.style={
+    draw=stageborder, rounded corners=3pt, fill=subbg,
+    align=center, text width=2.0in, minimum height=0.38in,
+    inner sep=4pt, font=\sffamily\scriptsize
+  },
+  apipill/.style={
+    draw=darkslate, rounded corners=7pt, fill=darkpill, text=white,
+    align=center, text width=1.85in, minimum height=0.28in,
+    inner sep=3pt, font=\sffamily\scriptsize\bfseries
+  },
+  stageframe/.style={
+    draw=stageborder, dashed, thick, rounded corners=5pt, fill=stagebg,
+    inner sep=9pt
+  },
+  primaryflow/.style={->, very thick, draw=darkslate},
+  apiflow/.style={->, dashed, thick, draw=darkslate}
+]
+
+% ---------------- STAGE 1: USER & INTAKE ----------------
+\node[mainbox] (s1_main) at (0,0) {Nurse / Staff Intake\\(\texttt{/login}, \texttt{/nurse})};
+\node[subbox, below=0.16in of s1_main] (s1_sub1) {Patient Lookup / CRUD\\(13-digit CNIC + MRN)};
+\node[subbox, below=0.12in of s1_sub1] (s1_sub2) {Multi-File Upload\\(Images / PDFs $\le 10$ MB)};
+
+% ---------------- STAGE 2: VALIDATION & PREP ----------------
+\node[mainbox] (s2_main) at (2.55in,0) {API Gateway \&\\Validation};
+\node[subbox, below=0.16in of s2_main] (s2_sub1) {Role \& Tab Token Check\\(\texttt{requireRole}, \texttt{proxy.js})};
+\node[subbox, below=0.12in of s2_sub1] (s2_sub2) {MIME Type \& Size Guard\\(In-memory \texttt{Buffer})};
+\node[subbox, below=0.12in of s2_sub2] (s2_sub3) {Load Prior 5 Reports\\(MongoDB Atlas History)};
+
+% ---------------- STAGE 3: AI EXTRACTION ENGINE ----------------
+\node[mainbox] (s3_main) at (5.10in,0) {Gemini Vision\\Extraction Engine};
+\node[apipill, below=0.16in of s3_main] (s3_api1) {gemini-3.5-flash};
+\node[apipill, below=0.09in of s3_api1] (s3_api2) {gemini-3.5-flash-lite};
+\node[subbox, below=0.12in of s3_api2] (s3_sub1) {Strict JSON Prompt\\(Markers, Rx, \texttt{externalMrn})};
+\node[subbox, below=0.12in of s3_sub1] (s3_sub2) {Demo Mode Toggle\\(\texttt{AI\_MODE=demo})};
+
+% ---------------- STAGE 4: TREND & VERIFICATION ----------------
+\node[mainbox] (s4_main) at (7.65in,0) {Verification \&\\Trend Engine};
+\node[subbox, below=0.16in of s4_main] (s4_sub1) {JSON Parse \& Clean\\(No Silent Fake Fallback)};
+\node[subbox, below=0.12in of s4_sub1] (s4_sub2) {Cross-Report Delta\\(\texttt{up / down / stable / new})};
+\node[subbox, below=0.12in of s4_sub2] (s4_sub3) {Abnormal Marker Flags\\\& Urgency Classifier};
+
+% ---------------- STAGE 5: STORAGE & DOCTOR OUTPUT ----------------
+\node[mainbox] (s5_main) at (10.20in,0) {Storage \& Doctor\\Summary Output};
+\node[subbox, below=0.16in of s5_main] (s5_sub1) {Save \texttt{Report} \&\\ \texttt{ClinicalSummary} (Atlas)};
+\node[subbox, below=0.12in of s5_sub1] (s5_sub2) {Doctor Queue (\texttt{/doctor})\\Dual CNIC + MRN Search};
+\node[subbox, below=0.12in of s5_sub2] (s5_sub3) {Considerations, Focus\\Areas \& Trend Table};
+\node[subbox, below=0.12in of s5_sub3] (s5_sub4) {Consultation Notes \&\\ \texttt{Mark Reviewed} Action};
+
+% ---------------- BOTTOM: BACKEND & DATA INFRASTRUCTURE ----------------
+\node[mainbox, text width=2.2in, minimum height=0.6in] (fe_box) at (1.0in,-4.25in) {Frontend\\(Next.js 16 + React 19\\Minimalist CSS UI)};
+\node[mainbox, text width=2.4in, minimum height=0.6in, right=0.55in of fe_box] (be_box) {Backend Server\\(Node.js Route Handlers\\+ \texttt{src/proxy.js})};
+\node[subbox, text width=2.6in, right=0.6in of be_box, yshift=0.45in] (inf1) {Auth \& RBAC (\texttt{scryptSync}, HMAC cookies, Tab Bearer)};
+\node[subbox, text width=2.6in, below=0.09in of inf1] (inf2) {Data Store (\texttt{clinicalStore.js}, MongoDB Atlas + Pool)};
+\node[subbox, text width=2.6in, below=0.09in of inf2] (inf3) {Admin Portal (\texttt{/admin}: Staff CRUD \& Password Reset)};
+
+% ---------------- BACKGROUND DASHED STAGE FRAMES ----------------
+\begin{pgfonlayer}{background}
+  \node[stageframe, fit=(s1_main)(s1_sub1)(s1_sub2), label={[font=\sffamily\scriptsize\bfseries, yshift=3pt]above:1. USER \& INTAKE}] (stage1) {};
+  \node[stageframe, fit=(s2_main)(s2_sub1)(s2_sub2)(s2_sub3), label={[font=\sffamily\scriptsize\bfseries, yshift=3pt]above:2. VALIDATION \& PREP}] (stage2) {};
+  \node[stageframe, fit=(s3_main)(s3_api1)(s3_api2)(s3_sub1)(s3_sub2), label={[font=\sffamily\scriptsize\bfseries, yshift=3pt]above:3. AI EXTRACTION}] (stage3) {};
+  \node[stageframe, fit=(s4_main)(s4_sub1)(s4_sub2)(s4_sub3), label={[font=\sffamily\scriptsize\bfseries, yshift=3pt]above:4. TREND \& VERIFY}] (stage4) {};
+  \node[stageframe, fit=(s5_main)(s5_sub1)(s5_sub2)(s5_sub3)(s5_sub4), label={[font=\sffamily\scriptsize\bfseries, yshift=3pt]above:5. STORAGE \& OUTPUT}] (stage5) {};
+  \node[stageframe, fit=(fe_box)(be_box)(inf1)(inf2)(inf3), label={[font=\sffamily\scriptsize\bfseries, yshift=-3pt]below:BACKEND \& DATA INFRASTRUCTURE (VERCEL SERVERLESS + MONGODB ATLAS)}] (infra) {};
+\end{pgfonlayer}
+
+% ---------------- PRIMARY DATA FLOW ARROWS ----------------
+\draw[primaryflow] (s1_main) -- (s1_sub1);
+\draw[primaryflow] (s1_sub1) -- (s1_sub2);
+\draw[primaryflow] (s1_sub2.east) -- ++(0.24in,0) |- (s2_main.west);
+\draw[primaryflow] (s2_sub3.east) -- ++(0.24in,0) |- (s3_main.west);
+\draw[primaryflow] (s3_sub1.east) -- ++(0.24in,0) |- (s4_main.west);
+\draw[primaryflow] (s4_sub3.east) -- ++(0.24in,0) |- (s5_main.west);
+
+% Error feedback loop
+\draw[apiflow] (stage4.south) -- ++(0,-0.28in) -| node[pos=0.25, below, font=\sffamily\scriptsize, fill=white, inner sep=2pt]{Explicit 502 error if Gemini fails / re-upload} (stage1.south);
+
+% Infrastructure connections
+\draw[primaryflow] (fe_box.east) -- (be_box.west);
+\draw[apiflow] (be_box.east) |- (inf1.west);
+\draw[apiflow] (be_box.east) -- (inf2.west);
+\draw[apiflow] (be_box.east) |- (inf3.west);
+
+\draw[apiflow] (fe_box.north) -- ++(0,0.45in) -| (stage1.south);
+\draw[apiflow] (be_box.north) -- ++(0,0.45in) -| (stage2.south);
+\draw[apiflow] (be_box.north) -- ++(0,0.45in) -| (stage3.south);
+\draw[apiflow] (inf2.north) -- ++(0,0.22in) -| (stage5.south);
+
+% ---------------- LEGEND ----------------
+\node[draw=stageborder, rounded corners=4pt, fill=white, inner sep=8pt, anchor=west, align=left] (legend) at ($(infra.east)+(0.35in,0)$) {
+  \begin{tabular}{@{}l@{\hspace{8pt}}l@{}}
+    \tikz\draw[primaryflow] (0,0) -- (0.55,0); & Primary data flow \\
+    \tikz\draw[apiflow] (0,0) -- (0.55,0); & Internal / API call \\
+    \tikz\node[draw=darkslate, thick, rounded corners=2pt, fill=white, minimum width=0.55cm, minimum height=0.26cm, inner sep=0pt]{}; & Main component \\
+    \tikz\node[draw=stageborder, rounded corners=2pt, fill=subbg, minimum width=0.55cm, minimum height=0.26cm, inner sep=0pt]{}; & Sub-component \\
+  \end{tabular}
+};
+
+\end{tikzpicture}
+\end{center}
+
+\newpage
+\section*{ClinicalPulse AI --- Tech Stack \& Architectural Justification}
+\vspace{0.2cm}
+
+\begin{tabular}{@{}>{\bfseries\raggedright\arraybackslash}p{2.0in} >{\raggedright\arraybackslash}p{3.4in} >{\raggedright\arraybackslash}p{6.9in}@{}}
+\toprule
+Layer & Technology Used & Why Chosen (Exam / Viva Reasoning) \\
+\midrule
+Frontend & Next.js 16 App Router (React 19) + Custom Minimalist CSS & Server Components protect routes before render; single unified codebase avoids CORS complexity; responsive desktop/mobile UI. \\
+\addlinespace[5pt]
+Backend & Node.js Route Handlers (\texttt{src/app/api/*}) + \texttt{src/proxy.js} & Runs strictly on server so \texttt{MONGODB\_URI}, \texttt{GEMINI\_API\_KEY}, and \texttt{AUTH\_SECRET} never reach the browser; serverless-compatible in-memory file buffering. \\
+\addlinespace[5pt]
+Database & MongoDB Atlas (Free M0) + Mongoose ODM & Clinical reports have dynamic nested arrays (\texttt{extractedMarkers[]}, \texttt{prescribedMedications[]}, \texttt{markerTrends[]}). Uses \texttt{global.mongoose} connection pooling (\texttt{maxPoolSize: 10}) for Vercel serverless functions. \\
+\addlinespace[5pt]
+Patient Identity & 13-digit CNIC (\texttt{cnicNormalized}, sparse unique) + Clinic MRN + \texttt{externalMrn} & External labs assign different MRNs per facility; CNIC is unique per citizen so all reports from different labs link to one patient chart without crashing on legacy records. \\
+\addlinespace[5pt]
+AI Vision & Google Gemini API (\texttt{@google/genai}: \texttt{gemini-3.5-flash} + \texttt{gemini-3.5-flash-lite} fallback) & Native multimodal image + PDF ingestion in a single API call with strict JSON output (\texttt{responseMimeType: "application/json"}). No silent fake fallback on errors. \\
+\addlinespace[5pt]
+Trend Verification & Deterministic JavaScript Engine (\texttt{src/lib/trendEngine.js}) & Never rely on an LLM for arithmetic: JS computes exact numeric deltas and percentage changes (\texttt{up}, \texttt{down}, \texttt{stable}, \texttt{new}) against stored prior reports. \\
+\addlinespace[5pt]
+Auth \& Security & \texttt{scryptSync} + 16-byte salt + HMAC-SHA256 \texttt{HttpOnly} cookies + \texttt{sessionStorage} tab tokens & Admin-only staff creation (no public signup); \texttt{timingSafeEqual} prevents timing attacks; per-tab Bearer tokens allow simultaneous Doctor and Admin sessions in different tabs. \\
+\addlinespace[5pt]
+Deployment & Vercel (Hobby) + GitHub CI/CD & Automatic builds and HTTPS deployment on every push to \texttt{main}; environment secrets isolated in Vercel settings. \\
+\bottomrule
+\end{tabular}
+
+\end{document}

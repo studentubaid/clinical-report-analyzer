@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Final Exam Prep — Question 2 &amp; Question 3 (ClinicalPulse AI)</title>
+  <style>
+    @page { size: A4 portrait; margin: 16mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #0f172a;
+      line-height: 1.5;
+      font-size: 9.8pt;
+      margin: 0;
+    }
+    .banner {
+      background: #0f172a;
+      color: #ffffff;
+      border-radius: 10px;
+      padding: 18px 22px;
+      margin-bottom: 16px;
+    }
+    .banner h1 { margin: 0 0 4px; font-size: 17pt; }
+    .banner p { margin: 0; color: #cbd5e1; font-size: 9.5pt; }
+    h2 {
+      font-size: 13pt;
+      color: #0f766e;
+      border-bottom: 1.5px solid #cbd5e1;
+      padding-bottom: 3px;
+      margin: 18px 0 8px;
+      page-break-after: avoid;
+    }
+    h3 { font-size: 10.6pt; margin: 12px 0 4px; color: #0f172a; page-break-after: avoid; }
+    .card {
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 10px 14px;
+      background: #f8fafc;
+      margin-bottom: 10px;
+      page-break-inside: avoid;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: #e2e8f0;
+      padding: 1px 4px;
+      border-radius: 3px;
+      font-size: 8.6pt;
+    }
+    ul, ol { margin: 4px 0 8px; padding-left: 18px; }
+    li { margin-bottom: 4px; }
+    table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 8.8pt; page-break-inside: avoid; }
+    th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; vertical-align: top; }
+    th { background: #f1f5f9; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="banner">
+    <h1>Final Exam Prep: Question 2 &amp; Question 3</h1>
+    <p>Course: Intro to Artificial Intelligence (ME02320) · Dr. Muhammad Awais · Pattern: TikZ System Architecture + Tech Stack + Reasoning</p>
+  </div>
+
+  <h2>Part A — Question 2: Any AI Product (Universal 5-Stage Blueprint)</h2>
+  <div class="card">
+    <p><strong>Draw 5 dashed vertical stage boxes across the top + 1 Backend Infrastructure bar below + Legend:</strong></p>
+    <ol>
+      <li><strong>Stage 1 — USER &amp; INPUT:</strong> Input type (Text / Image / PDF / Audio / Sensor JSON) + Pre-processing (validation, resize, tokenization, cleaning).</li>
+      <li><strong>Stage 2 — VALIDATION / CONTEXT:</strong> Auth check, rate limit, MIME/size check, and loading DB history or RAG context.</li>
+      <li><strong>Stage 3 — CORE AI ENGINE:</strong> Exact model(s) (Vision CNN / BERT / Whisper / Gemini LLM / Embeddings) + task/prompt.</li>
+      <li><strong>Stage 4 — VERIFICATION &amp; LOGIC:</strong> JSON parse, confidence threshold check (<code>&lt; 0.6</code> retry loop), deterministic math/rules.</li>
+      <li><strong>Stage 5 — STORAGE &amp; OUTPUT:</strong> Persist structured record in DB (<code>MongoDB</code> / <code>PostgreSQL</code>) + actionable UI output.</li>
+      <li><strong>Bottom Infrastructure Bar:</strong> Frontend (React/Next.js) → Backend (Node.js APIs — holds keys) → DB + Security + Legend (Solid = Primary flow, Dashed = API/Internal call, White = Main, Shaded = Sub-component).</li>
+    </ol>
+  </div>
+
+  <table>
+    <thead>
+      <tr><th>Practice System</th><th>Data Types</th><th>Core AI Engine</th><th>DB Choice &amp; Reason</th><th>Key Guard / Metric</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>A. Campus Policy RAG Assistant</strong></td>
+        <td>PDF handbooks (Unstructured) + Logs (Structured)</td>
+        <td>Embeddings + Top-K Vector Search + LLM with Citations</td>
+        <td>MongoDB Atlas Vector Search or PostgreSQL + <code>pgvector</code></td>
+        <td>Answer only from chunks + cite page; Recall@K &amp; Faithfulness</td>
+      </tr>
+      <tr>
+        <td><strong>B. Crop Leaf Doctor</strong></td>
+        <td>Leaf photos (Unstructured) + Field profiles (Structured)</td>
+        <td>CNN / Vision Classifier + LLM Treatment Steps (Urdu/Eng)</td>
+        <td>MongoDB Atlas + Cloud Blob Storage (no serverless disk)</td>
+        <td>If confidence &lt; 60% → retake photo; Precision / Recall / F1 (class imbalance!)</td>
+      </tr>
+      <tr>
+        <td><strong>C. Receipt Expense Tracker</strong></td>
+        <td>Receipt photo (Unstructured) + Amounts (Structured)</td>
+        <td>Vision OCR JSON Extraction + Category Classifier + Anomaly Rules</td>
+        <td>PostgreSQL (strict ACID &amp; monthly <code>SUM/GROUP BY</code> financial totals)</td>
+        <td>JSON schema validation; Field extraction accuracy</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>Part B — Question 3: Your Project (ClinicalPulse AI)</h2>
+
+  <div class="card">
+    <h3>Q3.1 Data Sources &amp; Preprocessing</h3>
+    <ul>
+      <li><strong>Report/Prescription Images (PNG/JPG/WebP):</strong> Unstructured pixels → MIME/size validation (<code>&le; 10 MB</code>), in-memory <code>Buffer</code> → base64 for Gemini.</li>
+      <li><strong>Lab PDFs:</strong> Unstructured/semi-structured multi-page docs → multi-file buffer array (<code>&le; 10</code> files).</li>
+      <li><strong>CNIC, MRN, Demographics, Staff:</strong> Structured → <code>normalizeCnic()</code> validates 13 digits &amp; formats <code>XXXXX-XXXXXXX-X</code>; passwords hashed with <code>scryptSync</code> + 16-byte salt.</li>
+      <li><strong>Gemini Output:</strong> Semi-structured JSON → fence-stripped, parsed, verified, stored as Mongoose documents.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>Q3.2 Tech Stack &amp; Architectural Decisions (Why X over Y?)</h3>
+    <ul>
+      <li><strong>Next.js 16 + Node.js Route Handlers:</strong> Unified repo (no CORS), Server Components protect routes, and API keys (<code>MONGODB_URI</code>, <code>GEMINI_API_KEY</code>, <code>AUTH_SECRET</code>) stay strictly on the server.</li>
+      <li><strong>MongoDB Atlas + Mongoose (over SQL):</strong> Reports vary widely (CBC vs. Lipid vs. Rx), so nested arrays (<code>extractedMarkers[]</code>, <code>markerTrends[]</code>) fit MongoDB cleanly. Uses <code>global.mongoose</code> connection pooling for Vercel serverless.</li>
+      <li><strong>Why 13-digit CNIC + <code>sparse: true</code>:</strong> External labs print different MRNs (<code>externalMrn</code>); CNIC anchors one patient across all labs. <code>sparse: true</code> avoids <code>E11000</code> crashes on older records without CNIC.</li>
+      <li><strong>Why <code>trendEngine.js</code> (JS) separates from Gemini:</strong> LLMs are probabilistic and can miscalculate math; deterministic JS calculates exact deltas (<code>up/down/stable/new</code>) and % changes from stored history.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>Q3.3 Level 3 AI Tests, Error Handling &amp; Security</h3>
+    <ul>
+      <li><strong>Passes ChatGPT Test:</strong> Has CNIC-linked multi-visit database memory, cross-report deltas, and Nurse → Doctor → Admin workflow.</li>
+      <li><strong>Passes Remove-the-AI Test:</strong> Without Gemini Vision extraction, nurses cannot convert uploaded report scans/PDFs into structured markers or trends.</li>
+      <li><strong>Failure &amp; Safety:</strong> On error in <code>gemini</code> mode, returns explicit <code>502</code> (no silent fake demo data); disclaimer + doctor review (`pending_review` → `reviewed`) keep humans in the loop.</li>
+      <li><strong>Evaluation Metric:</strong> Raw accuracy is misleading because most markers are normal; prioritize <strong>Recall (Sensitivity)</strong> and <strong>F1-Score</strong> on abnormal/critical markers + extraction exact match.</li>
+      <li><strong>Multi-Tab Auth:</strong> <code>scryptSync</code> + <code>timingSafeEqual</code>; per-tab <code>sessionStorage</code> Bearer token + role-scoped <code>HttpOnly</code> cookies let Doctor and Admin run in separate tabs simultaneously; <code>prefetch={false}</code> + <code>window.location.assign()</code> prevent stale redirect loops.</li>
+    </ul>
+  </div>
+</body>
+</html>
